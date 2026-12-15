@@ -1,0 +1,18 @@
+node_modules
+.next
+out
+storage
+playwright-report
+test-results
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.secret
+secrets/
