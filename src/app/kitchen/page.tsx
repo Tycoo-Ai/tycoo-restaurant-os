@@ -25,6 +25,7 @@ interface KitchenOrder {
   items: Array<{
     id: string;
     dishNameEn: string;
+    dishNameTa: string;
     quantity: number;
     dietaryType: DietaryType;
     notes: string;
@@ -36,6 +37,15 @@ interface MenuItem {
   nameEn: string;
   dietaryType: DietaryType;
   isSoldOut: boolean;
+}
+
+function formatElapsed(iso: string): string {
+  const mins = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(iso).getTime()) / 60000)
+  );
+  if (mins === 0) return "Just now";
+  return `${mins}m ago`;
 }
 
 export default function KitchenPage() {
@@ -129,7 +139,7 @@ export default function KitchenPage() {
             <section className="lg:col-span-2 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-400">
-                  Active Tickets ({orders.length})
+                  Active Dual-Language Tickets ({orders.length})
                 </h2>
                 <StatusBadge theme="staff" label="Live Polling • 3s" />
               </div>
@@ -144,13 +154,14 @@ export default function KitchenPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {orders.map((ord) => (
                     <Card key={ord.id} theme="staff" className="space-y-3">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-2">
                         <div>
                           <span className="text-lg font-bold">
                             #{ord.orderNumber}
                           </span>
                           <span className="ml-2 text-xs text-neutral-400">
-                            Table {ord.tableNumber} • Group {ord.groupNumber}
+                            T{ord.tableNumber} • G{ord.groupNumber} •{" "}
+                            {formatElapsed(ord.placedAt)}
                           </span>
                         </div>
                         <StatusBadge
@@ -170,13 +181,27 @@ export default function KitchenPage() {
                         {ord.items.map((it) => (
                           <div
                             key={it.id}
-                            className="flex items-center gap-2 text-sm"
+                            className="flex items-start gap-2 text-sm"
                           >
-                            <span className="font-bold text-[#FACC15] tabular-nums">
+                            <span className="font-bold text-[#FACC15] tabular-nums shrink-0">
                               {it.quantity}×
                             </span>
                             <DietMark type={it.dietaryType} theme="staff" />
-                            <span>{it.dishNameEn}</span>
+                            <div className="min-w-0">
+                              <p className="font-semibold leading-tight">
+                                {it.dishNameEn}
+                              </p>
+                              {it.dishNameTa ? (
+                                <p className="text-xs text-neutral-400">
+                                  {it.dishNameTa}
+                                </p>
+                              ) : null}
+                              {it.notes ? (
+                                <p className="text-xs text-[#FACC15] font-medium mt-0.5">
+                                  Note: {it.notes}
+                                </p>
+                              ) : null}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -222,7 +247,6 @@ export default function KitchenPage() {
               )}
             </section>
 
-            {/* Sold-Out Quick Toggle */}
             <aside className="space-y-3">
               <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-400">
                 Sold-Out Manager (Live Sync)

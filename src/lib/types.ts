@@ -19,7 +19,12 @@ export type OrderStatus =
   | "CANCELLED";
 export type BillStatus = "OPEN" | "BILL_REQUESTED" | "PAID_CLOSED" | "VOID";
 export type PaymentMethod = "CASH" | "UPI" | "CARD" | "OTHER";
-export type WaiterCallType = "CALL_WAITER" | "REQUEST_BILL" | "WATER" | "OTHER";
+export type WaiterCallType =
+  | "CALL_WAITER"
+  | "REQUEST_BILL"
+  | "WATER"
+  | "NAPKINS"
+  | "OTHER";
 export type WaiterCallStatus = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
 export type PresenceMethod = "GEOFENCE" | "COUNTER_CODE";
 export type MealTag = "BREAKFAST" | "LUNCH" | "DINNER" | "ALL_DAY";
@@ -32,6 +37,7 @@ export interface RestaurantRecord {
   legalName: string;
   address: string;
   gstin: string;
+  fssaiNumber: string;
   status: RestaurantStatus;
   timezone: string;
   latitude: number;

@@ -22,6 +22,13 @@ import { formatInr } from "@/lib/money";
 import type { DietaryType } from "@/components/ui/types";
 
 type Lang = "en" | "ta";
+type DietFilter =
+  | "ALL"
+  | "VEG"
+  | "EGG"
+  | "NON_VEG"
+  | "JAIN"
+  | "NO_ONION_GARLIC";
 
 interface QrResolveData {
   restaurant: {
@@ -69,6 +76,7 @@ interface CartSummary {
     dietaryType: DietaryType;
     unitPricePaise: number;
     quantity: number;
+    notes: string;
     lineSubtotalPaise: number;
     lineTaxPaise: number;
     isSoldOut: boolean;
@@ -80,22 +88,24 @@ interface CartSummary {
   gstExclusive: boolean;
 }
 
-interface GroupOrderItem {
-  id: string;
-  dishNameEn: string;
-  dishNameTa: string;
-  quantity: number;
-  lineSubtotalPaise: number;
-  dietaryType: DietaryType;
-}
-
 interface GroupOrder {
   id: string;
   orderNumber: number;
   status: string;
   totalPaise: number;
-  items: GroupOrderItem[];
+  placedAt: string;
+  items: Array<{
+    id: string;
+    dishNameEn: string;
+    dishNameTa: string;
+    quantity: number;
+    lineSubtotalPaise: number;
+    dietaryType: DietaryType;
+    notes: string;
+  }>;
 }
+
+const ORDER_STEPS = ["PLACED", "PREPARING", "READY", "SERVED"] as const;
 
 export default function CustomerTablePage() {
   const params = useParams<{ token: string }>();
@@ -115,6 +125,7 @@ export default function CustomerTablePage() {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [selectedCat, setSelectedCat] = useState<string>("ALL");
+  const [dietFilter, setDietFilter] = useState<DietFilter>("ALL");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartSummary | null>(null);
   const [groupOrders, setGroupOrders] = useState<GroupOrder[]>([]);
@@ -129,6 +140,9 @@ export default function CustomerTablePage() {
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [presenceOpen, setPresenceOpen] = useState(false);
   const [waiterOpen, setWaiterOpen] = useState(false);
+  const [activeDish, setActiveDish] = useState<MenuItem | null>(null);
+  const [dishQty, setDishQty] = useState(1);
+  const [dishNote, setDishNote] = useState("");
 
   // Presence verification (only on Place Order)
   const [counterCodeInput, setCounterCodeInput] = useState("");
@@ -228,7 +242,6 @@ export default function CustomerTablePage() {
           setSessionGroup(json.data.recognizedGroup);
           await fetchCartAndOrders();
         } else if (!json.data.occupied) {
-          // Empty table automatically starts Visit + Group #1
           const startRes = await fetch("/api/v1/public/visits/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -255,7 +268,6 @@ export default function CustomerTablePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  // Polling-first live sold-out & order status sync (every 4s)
   useEffect(() => {
     if (!sessionGroup || fatalError) return;
     const id = window.setInterval(() => {
@@ -321,11 +333,15 @@ export default function CustomerTablePage() {
     }
   }
 
-  async function updateCartQty(menuItemId: string, quantity: number) {
+  async function updateCartQty(
+    menuItemId: string,
+    quantity: number,
+    notes = ""
+  ) {
     const res = await fetch("/api/v1/public/cart/items", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ menuItemId, quantity }),
+      body: JSON.stringify({ menuItemId, quantity, notes }),
     });
     const json = await res.json();
     if (!res.ok || !json.success) {
@@ -456,7 +472,7 @@ export default function CustomerTablePage() {
   }
 
   async function triggerWaiterCall(
-    callType: "CALL_WAITER" | "REQUEST_BILL" | "WATER"
+    callType: "CALL_WAITER" | "REQUEST_BILL" | "WATER" | "NAPKINS"
   ) {
     const res = await fetch("/api/v1/public/waiter-calls", {
       method: "POST",
@@ -473,7 +489,7 @@ export default function CustomerTablePage() {
             : "Bill requested — staff notified"
           : lang === "ta"
             ? "பணியாளர் அழைக்கப்பட்டார்"
-            : "Waiter notified",
+            : "Staff notified",
         "confirmed"
       );
     } else {
@@ -485,7 +501,6 @@ export default function CustomerTablePage() {
     return (
       <main className="min-h-screen bg-white text-black p-4 max-w-lg mx-auto space-y-4">
         <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-28 w-full" />
         <Skeleton className="h-28 w-full" />
         <Skeleton className="h-28 w-full" />
       </main>
@@ -512,12 +527,14 @@ export default function CustomerTablePage() {
   const restName =
     lang === "ta" ? qrData.restaurant.nameTa : qrData.restaurant.nameEn;
 
-  // Occupied table prompt (when phone doesn't already belong to a group)
   if (!sessionGroup && qrData.occupied) {
     return (
       <main className="min-h-screen bg-white text-black p-5 flex items-center justify-center">
         <div className="max-w-md w-full space-y-5">
           <div className="space-y-1 text-center">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
+              Tycoo Dining
+            </p>
             <StatusBadge
               label={`Table ${qrData.table.tableNumber}`}
               emphasis="highlight"
@@ -587,6 +604,17 @@ export default function CustomerTablePage() {
 
   const filteredItems = menuItems.filter((item) => {
     if (selectedCat !== "ALL" && item.categoryId !== selectedCat) return false;
+    if (dietFilter === "VEG" && item.dietaryType !== "VEG") return false;
+    if (dietFilter === "EGG" && item.dietaryType !== "EGG") return false;
+    if (dietFilter === "NON_VEG" && item.dietaryType !== "NON_VEG")
+      return false;
+    if (dietFilter === "JAIN" && !item.dietaryTags.includes("JAIN"))
+      return false;
+    if (
+      dietFilter === "NO_ONION_GARLIC" &&
+      !item.dietaryTags.includes("NO_ONION_GARLIC")
+    )
+      return false;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       return (
@@ -598,9 +626,17 @@ export default function CustomerTablePage() {
     return true;
   });
 
+  // Zero-data rule-based combo upsell inside cart
+  const coffeeItem = menuItems.find(
+    (m) => m.id === "item-filter-coffee" && !m.isSoldOut
+  );
+  const showCoffeeUpsell =
+    Boolean(coffeeItem) &&
+    (cart?.items ?? []).some((i) => i.menuItemId !== "item-filter-coffee") &&
+    !(cart?.items ?? []).some((i) => i.menuItemId === "item-filter-coffee");
+
   return (
     <main className="min-h-screen bg-white text-black pb-28">
-      {/* Sticky header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-neutral-200 px-4 py-3">
         <div className="max-w-lg mx-auto space-y-2">
           <div className="flex items-start justify-between gap-2">
@@ -676,7 +712,7 @@ export default function CustomerTablePage() {
         </div>
       </header>
 
-      <div className="max-w-lg mx-auto px-4 pt-3 space-y-4">
+      <div className="max-w-lg mx-auto px-4 pt-3 space-y-3">
         {toast ? (
           <Toast
             message={toast.message}
@@ -704,14 +740,44 @@ export default function CustomerTablePage() {
           ))}
         </div>
 
+        {/* Combinable South Indian Dietary Filter Chips */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          {(
+            [
+              ["ALL", lang === "ta" ? "எல்லா உணவும்" : "All Diet"],
+              ["VEG", lang === "ta" ? "சைவம்" : "Veg"],
+              ["EGG", lang === "ta" ? "முட்டை" : "Egg"],
+              ["NON_VEG", lang === "ta" ? "அசைவம்" : "Non-Veg"],
+              ["JAIN", lang === "ta" ? "ஜெய்ன்" : "Jain"],
+              [
+                "NO_ONION_GARLIC",
+                lang === "ta" ? "வெங்காயம்/பூண்டு இல்லை" : "No Onion/Garlic",
+              ],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setDietFilter(val)}
+              className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                dietFilter === val
+                  ? "bg-black text-white border-black"
+                  : "bg-neutral-50 text-neutral-700 border-neutral-300"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Menu List */}
         {filteredItems.length === 0 ? (
           <EmptyState
             title={lang === "ta" ? "உணவுகள் இல்லை" : "No dishes found"}
             description={
               lang === "ta"
-                ? "வேறு பிரிவு அல்லது தேடலை முயற்சிக்கவும்."
-                : "Try another category or clear your search."
+                ? "வேறு பிரிவு அல்லது வடிகட்டியை முயற்சிக்கவும்."
+                : "Try another category, dietary filter, or clear your search."
             }
           />
         ) : (
@@ -725,7 +791,19 @@ export default function CustomerTablePage() {
 
               const content = (
                 <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1 min-w-0">
+                  <button
+                    type="button"
+                    disabled={item.isSoldOut}
+                    onClick={() => {
+                      setActiveDish(item);
+                      setDishQty(Math.max(1, qty));
+                      setDishNote(
+                        cart?.items.find((c) => c.menuItemId === item.id)
+                          ?.notes ?? ""
+                      );
+                    }}
+                    className="space-y-1 min-w-0 text-left cursor-pointer disabled:cursor-default"
+                  >
                     <div className="flex items-center gap-2 flex-wrap">
                       <DietMark type={item.dietaryType} />
                       <h3 className="font-bold text-base leading-snug">
@@ -736,15 +814,18 @@ export default function CustomerTablePage() {
                     <p className="text-xs text-neutral-600 line-clamp-2">
                       {desc}
                     </p>
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex items-center gap-1.5 flex-wrap pt-1">
                       <span className="text-sm font-bold tabular-nums">
                         {formatInr(item.pricePaise)}
                       </span>
                       {item.dietaryTags.includes("JAIN") ? (
                         <StatusBadge label="Jain" />
                       ) : null}
+                      {item.dietaryTags.includes("NO_ONION_GARLIC") ? (
+                        <StatusBadge label="No Onion/Garlic" />
+                      ) : null}
                     </div>
-                  </div>
+                  </button>
                   <div className="shrink-0 pt-1">
                     {qty > 0 ? (
                       <QuantityStepper
@@ -799,7 +880,67 @@ export default function CustomerTablePage() {
         </div>
       ) : null}
 
-      {/* Cart Sheet */}
+      {/* Dish Customization & Kitchen Note Sheet */}
+      <BottomSheet
+        open={Boolean(activeDish)}
+        onClose={() => setActiveDish(null)}
+        title={
+          activeDish
+            ? lang === "ta"
+              ? activeDish.nameTa
+              : activeDish.nameEn
+            : ""
+        }
+      >
+        {activeDish ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2">
+              <DietMark type={activeDish.dietaryType} showLabel />
+              <span className="text-xs text-neutral-500">
+                {lang === "ta" ? activeDish.nameEn : activeDish.nameTa}
+              </span>
+            </div>
+            <p className="text-sm text-neutral-700">
+              {lang === "ta"
+                ? activeDish.descriptionTa
+                : activeDish.descriptionEn}
+            </p>
+            <Input
+              label={
+                lang === "ta"
+                  ? "சமையலறை குறிப்பு (விருப்பம்)"
+                  : "Kitchen note (optional)"
+              }
+              placeholder={
+                lang === "ta"
+                  ? "எ.கா. காரம் குறைவாக"
+                  : "e.g. Less spicy, extra chutney"
+              }
+              maxLength={120}
+              value={dishNote}
+              onChange={(e) => setDishNote(e.target.value)}
+            />
+            <div className="flex items-center justify-between pt-2">
+              <QuantityStepper
+                quantity={dishQty}
+                min={1}
+                onChange={setDishQty}
+              />
+              <Button
+                onClick={async () => {
+                  await updateCartQty(activeDish.id, dishQty, dishNote.trim());
+                  setActiveDish(null);
+                }}
+              >
+                {lang === "ta" ? "சேர்" : "Add"} •{" "}
+                {formatInr(activeDish.pricePaise * dishQty)}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Cart Sheet with Smart Zero-Data Combo Suggestion */}
       <BottomSheet
         open={cartOpen}
         onClose={() => setCartOpen(false)}
@@ -818,16 +959,43 @@ export default function CustomerTablePage() {
                     {lang === "ta" ? item.nameTa : item.nameEn}
                   </span>
                 </div>
+                {item.notes ? (
+                  <p className="text-[11px] text-neutral-500">
+                    Note: {item.notes}
+                  </p>
+                ) : null}
                 <p className="text-xs text-neutral-500 tabular-nums">
                   {formatInr(item.lineSubtotalPaise)}
                 </p>
               </div>
               <QuantityStepper
                 quantity={item.quantity}
-                onChange={(next) => void updateCartQty(item.menuItemId, next)}
+                onChange={(next) =>
+                  void updateCartQty(item.menuItemId, next, item.notes)
+                }
               />
             </div>
           ))}
+
+          {showCoffeeUpsell && coffeeItem ? (
+            <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
+                  {lang === "ta" ? "பரிந்துரை" : "Pairs great with your order"}
+                </p>
+                <p className="text-sm font-bold">
+                  {lang === "ta" ? coffeeItem.nameTa : coffeeItem.nameEn} •{" "}
+                  {formatInr(coffeeItem.pricePaise)}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => void updateCartQty(coffeeItem.id, 1)}
+              >
+                + Add
+              </Button>
+            </div>
+          ) : null}
 
           {cart ? (
             <div className="border-t border-neutral-200 pt-3 space-y-1 text-sm">
@@ -923,7 +1091,7 @@ export default function CustomerTablePage() {
         </div>
       </BottomSheet>
 
-      {/* Group Orders Sheet */}
+      {/* Group Orders Sheet with Horizontal Progress Tracker */}
       <BottomSheet
         open={ordersOpen}
         onClose={() => setOrdersOpen(false)}
@@ -942,34 +1110,58 @@ export default function CustomerTablePage() {
               }
             />
           ) : (
-            groupOrders.map((ord) => (
-              <Card key={ord.id} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold">Order #{ord.orderNumber}</span>
-                  <StatusBadge
-                    label={ord.status}
-                    emphasis={
-                      ord.status === "PREPARING" || ord.status === "READY"
-                        ? "highlight"
-                        : "neutral"
-                    }
-                  />
-                </div>
-                <div className="space-y-1 text-xs">
-                  {ord.items.map((it) => (
-                    <div key={it.id} className="flex justify-between">
-                      <span>
-                        {it.quantity} ×{" "}
-                        {lang === "ta" ? it.dishNameTa : it.dishNameEn}
-                      </span>
-                      <span className="tabular-nums">
-                        {formatInr(it.lineSubtotalPaise)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            ))
+            groupOrders.map((ord) => {
+              const currentIdx = ORDER_STEPS.indexOf(
+                ord.status as (typeof ORDER_STEPS)[number]
+              );
+              return (
+                <Card key={ord.id} className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold">Order #{ord.orderNumber}</span>
+                    <StatusBadge
+                      label={ord.status}
+                      emphasis={
+                        ord.status === "PREPARING" || ord.status === "READY"
+                          ? "highlight"
+                          : "neutral"
+                      }
+                    />
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {ORDER_STEPS.map((st, idx) => (
+                      <div key={st} className="space-y-1">
+                        <div
+                          className={`h-1.5 rounded-full ${
+                            idx < currentIdx
+                              ? "bg-black"
+                              : idx === currentIdx
+                                ? "bg-[#FACC15]"
+                                : "bg-neutral-200"
+                          }`}
+                        />
+                        <p className="text-[9px] font-semibold text-neutral-600 text-center">
+                          {st}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="space-y-1 text-xs pt-1">
+                    {ord.items.map((it) => (
+                      <div key={it.id} className="flex justify-between">
+                        <span>
+                          {it.quantity} ×{" "}
+                          {lang === "ta" ? it.dishNameTa : it.dishNameEn}
+                          {it.notes ? ` (${it.notes})` : ""}
+                        </span>
+                        <span className="tabular-nums">
+                          {formatInr(it.lineSubtotalPaise)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              );
+            })
           )}
           <Button
             variant="secondary"
@@ -984,32 +1176,33 @@ export default function CustomerTablePage() {
         </div>
       </BottomSheet>
 
-      {/* Waiter Call Sheet */}
+      {/* One-Tap Service Requests */}
       <BottomSheet
         open={waiterOpen}
         onClose={() => setWaiterOpen(false)}
-        title={lang === "ta" ? "பணியாளரை அழை" : "Call Waiter"}
+        title={lang === "ta" ? "பணியாளரை அழை" : "Quick Service Requests"}
       >
-        <div className="grid grid-cols-1 gap-2.5">
-          <Button
-            fullWidth
-            onClick={() => void triggerWaiterCall("CALL_WAITER")}
-          >
-            {lang === "ta" ? "பணியாளரை அழைக்கவும்" : "Call Waiter to Table"}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button onClick={() => void triggerWaiterCall("CALL_WAITER")}>
+            {lang === "ta" ? "பணியாளரை அழை" : "Call Staff"}
           </Button>
           <Button
             variant="secondary"
-            fullWidth
             onClick={() => void triggerWaiterCall("WATER")}
           >
-            {lang === "ta" ? "குடிநீர் தேவை" : "Request Water"}
+            {lang === "ta" ? "குடிநீர்" : "Water"}
           </Button>
           <Button
             variant="secondary"
-            fullWidth
+            onClick={() => void triggerWaiterCall("NAPKINS")}
+          >
+            {lang === "ta" ? "டிஷ்யூ" : "Napkins"}
+          </Button>
+          <Button
+            variant="secondary"
             onClick={() => void triggerWaiterCall("REQUEST_BILL")}
           >
-            {lang === "ta" ? "பில் கொண்டு வரவும்" : "Request Bill"}
+            {lang === "ta" ? "பில் வேண்டும்" : "Bill Please"}
           </Button>
         </div>
       </BottomSheet>

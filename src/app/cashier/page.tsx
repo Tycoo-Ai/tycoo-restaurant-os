@@ -56,6 +56,7 @@ export default function CashierPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [method, setMethod] = useState<"UPI" | "CASH" | "CARD">("UPI");
+  const [splitMap, setSplitMap] = useState<Record<string, number>>({});
   const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -189,82 +190,121 @@ export default function CashierPage() {
                 <EmptyState theme="staff" title="No open bills right now" />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {data.openGroups.map((g) => (
-                    <Card
-                      key={g.diningGroupId}
-                      theme="staff"
-                      className="space-y-3"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h3 className="font-bold text-lg">
-                            Table {g.tableNumber} • Group {g.groupNumber}
-                          </h3>
-                          <p className="text-xs text-neutral-400">
-                            Join code: {g.joinCode}
-                          </p>
-                        </div>
-                        <StatusBadge
-                          theme="staff"
-                          label={g.billStatus}
-                          emphasis={
-                            g.billStatus === "BILL_REQUESTED"
-                              ? "highlight"
-                              : "neutral"
-                          }
-                        />
-                      </div>
-
-                      <div className="border-t border-neutral-800 pt-2 space-y-1 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-neutral-400">Subtotal</span>
-                          <span className="tabular-nums">
-                            {formatInr(g.subtotalPaise)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-neutral-400">CGST (2.5%)</span>
-                          <span className="tabular-nums">
-                            {formatInr(g.cgstPaise)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-neutral-400">SGST (2.5%)</span>
-                          <span className="tabular-nums">
-                            {formatInr(g.sgstPaise)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-neutral-400">
-                            Service Charge (OFF)
-                          </span>
-                          <span className="tabular-nums">
-                            {formatInr(g.serviceChargePaise)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-neutral-400">Round-off</span>
-                          <span className="tabular-nums">
-                            {formatInr(g.roundOffPaise)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between font-bold text-base pt-1 border-t border-neutral-800">
-                          <span>Grand Total</span>
-                          <span className="text-[#FACC15] tabular-nums">
-                            {formatInr(g.grandTotalPaise)}
-                          </span>
-                        </div>
-                      </div>
-
-                      <Button
+                  {data.openGroups.map((g) => {
+                    const splitWays = splitMap[g.diningGroupId] ?? 1;
+                    const perPersonPaise = Math.ceil(
+                      g.grandTotalPaise / splitWays
+                    );
+                    return (
+                      <Card
+                        key={g.diningGroupId}
                         theme="staff"
-                        fullWidth
-                        onClick={() => void closeBill(g)}
+                        className="space-y-3"
                       >
-                        Record {method} &amp; Close Bill
-                      </Button>
-                    </Card>
-                  ))}
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h3 className="font-bold text-lg">
+                              Table {g.tableNumber} • Group {g.groupNumber}
+                            </h3>
+                            <p className="text-xs text-neutral-400">
+                              Join code: {g.joinCode}
+                            </p>
+                          </div>
+                          <StatusBadge
+                            theme="staff"
+                            label={g.billStatus}
+                            emphasis={
+                              g.billStatus === "BILL_REQUESTED"
+                                ? "highlight"
+                                : "neutral"
+                            }
+                          />
+                        </div>
+
+                        <div className="border-t border-neutral-800 pt-2 space-y-1 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-neutral-400">Subtotal</span>
+                            <span className="tabular-nums">
+                              {formatInr(g.subtotalPaise)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-neutral-400">
+                              CGST (2.5%)
+                            </span>
+                            <span className="tabular-nums">
+                              {formatInr(g.cgstPaise)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-neutral-400">
+                              SGST (2.5%)
+                            </span>
+                            <span className="tabular-nums">
+                              {formatInr(g.sgstPaise)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-neutral-400">
+                              Service Charge (OFF)
+                            </span>
+                            <span className="tabular-nums">
+                              {formatInr(g.serviceChargePaise)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-neutral-400">Round-off</span>
+                            <span className="tabular-nums">
+                              {formatInr(g.roundOffPaise)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between font-bold text-base pt-1 border-t border-neutral-800">
+                            <span>Grand Total</span>
+                            <span className="text-[#FACC15] tabular-nums">
+                              {formatInr(g.grandTotalPaise)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Equal Split Helper */}
+                        <div className="flex items-center justify-between gap-2 rounded-xl border border-neutral-800 bg-neutral-900 px-3 py-2 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-neutral-400">Split:</span>
+                            {[1, 2, 3, 4].map((n) => (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() =>
+                                  setSplitMap((prev) => ({
+                                    ...prev,
+                                    [g.diningGroupId]: n,
+                                  }))
+                                }
+                                className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
+                                  splitWays === n
+                                    ? "bg-[#FACC15] text-[#000000]"
+                                    : "bg-neutral-800 text-white"
+                                }`}
+                              >
+                                {n}×
+                              </button>
+                            ))}
+                          </div>
+                          <span className="font-semibold tabular-nums text-white">
+                            {formatInr(perPersonPaise)} / person
+                          </span>
+                        </div>
+
+                        <Button
+                          theme="staff"
+                          fullWidth
+                          onClick={() => void closeBill(g)}
+                        >
+                          Record {method} &amp; Close Bill
+                        </Button>
+                      </Card>
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -276,18 +316,26 @@ export default function CashierPage() {
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {data.closedBills.map((b) => (
-                    <Card key={b.id} theme="staff" className="space-y-1">
-                      <p className="font-bold text-[#FACC15]">
-                        {b.invoiceNumber}
-                      </p>
-                      <p className="text-sm tabular-nums">
-                        {formatInr(b.grandTotalPaise)}
-                      </p>
-                      <p className="text-xs text-neutral-400">
-                        CGST {formatInr(b.cgstPaise)} • SGST{" "}
-                        {formatInr(b.sgstPaise)} • Round-off{" "}
-                        {formatInr(b.roundOffPaise)}
-                      </p>
+                    <Card key={b.id} theme="staff" className="space-y-2">
+                      <div>
+                        <p className="font-bold text-[#FACC15]">
+                          {b.invoiceNumber}
+                        </p>
+                        <p className="text-sm tabular-nums">
+                          {formatInr(b.grandTotalPaise)}
+                        </p>
+                        <p className="text-xs text-neutral-400">
+                          CGST {formatInr(b.cgstPaise)} • SGST{" "}
+                          {formatInr(b.sgstPaise)} • Round-off{" "}
+                          {formatInr(b.roundOffPaise)}
+                        </p>
+                      </div>
+                      <Link
+                        href={`/invoice/${b.id}`}
+                        className="inline-flex h-8 px-3 items-center rounded-lg border border-neutral-700 bg-neutral-900 text-xs font-semibold text-white hover:border-[#FACC15]"
+                      >
+                        View / Print GST Invoice
+                      </Link>
                     </Card>
                   ))}
                 </div>

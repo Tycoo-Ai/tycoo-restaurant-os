@@ -37,7 +37,13 @@ export const placeOrderSchema = z.object({
 });
 
 export const waiterCallSchema = z.object({
-  callType: z.enum(["CALL_WAITER", "REQUEST_BILL", "WATER", "OTHER"]),
+  callType: z.enum([
+    "CALL_WAITER",
+    "REQUEST_BILL",
+    "WATER",
+    "NAPKINS",
+    "OTHER",
+  ]),
 });
 
 export const updateOrderStatusSchema = z.object({
