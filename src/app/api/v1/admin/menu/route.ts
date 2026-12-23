@@ -4,6 +4,38 @@ import { createMenuItemSchema } from "@/lib/contracts";
 import { requireStaffRoles } from "@/lib/session";
 import { withTenantContext } from "@/lib/store";
 
+export async function GET() {
+  try {
+    const staff = await requireStaffRoles([
+      "RESTAURANT_ADMIN",
+      "TYCOO_OWNER",
+      "TYCOO_SUPPORT",
+    ]);
+    const restaurantId =
+      staff.restaurantId ??
+      (staff.role === "TYCOO_OWNER" || staff.role === "TYCOO_SUPPORT"
+        ? "11111111-1111-4111-8111-111111111111"
+        : null);
+    if (!restaurantId) {
+      throw new AppError("VALIDATION_ERROR", "Missing restaurant scope.", 400);
+    }
+
+    return ok(
+      withTenantContext(restaurantId, (ctx) => {
+        const categories = ctx.db.categories
+          .filter((c) => c.restaurantId === ctx.restaurantId && c.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        const items = ctx.db.menuItems
+          .filter((m) => m.restaurantId === ctx.restaurantId && m.isActive)
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        return { categories, items };
+      })
+    );
+  } catch (err) {
+    return fail(err);
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const staff = await requireStaffRoles([
@@ -12,7 +44,13 @@ export async function POST(req: Request) {
       "TYCOO_SUPPORT",
     ]);
     const restaurantId =
-      staff.restaurantId ?? "11111111-1111-4111-8111-111111111111";
+      staff.restaurantId ??
+      (staff.role === "TYCOO_OWNER" || staff.role === "TYCOO_SUPPORT"
+        ? "11111111-1111-4111-8111-111111111111"
+        : null);
+    if (!restaurantId) {
+      throw new AppError("VALIDATION_ERROR", "Missing restaurant scope.", 400);
+    }
     const body = await req.json();
     const parsed = createMenuItemSchema.safeParse(body);
     if (!parsed.success) {

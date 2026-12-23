@@ -56,8 +56,16 @@ export default function HomePage() {
     <main className="min-h-screen bg-black text-white px-4 py-10 sm:px-8">
       <div className="max-w-5xl mx-auto space-y-8">
         <header className="space-y-3 border-b border-neutral-800 pb-6">
-          <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#FACC15] text-[#000000] text-xs font-bold uppercase tracking-wider">
-            Tycoo Dining
+          <div className="flex flex-wrap items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/tycoo-ai-logo.png"
+              alt="Tycoo AI"
+              className="h-11 w-auto rounded-xl bg-white px-2.5 py-1 object-contain"
+            />
+            <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#FACC15] text-[#000000] text-xs font-bold uppercase tracking-wider">
+              Tycoo Dining
+            </div>
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
             Multi-Tenant QR Dine-In Platform

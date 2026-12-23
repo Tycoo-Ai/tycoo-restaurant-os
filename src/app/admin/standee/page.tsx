@@ -68,8 +68,14 @@ export default function PrintableStandeePage() {
               key={t.id}
               className="bg-white text-black rounded-3xl border-4 border-[#FACC15] p-6 flex flex-col items-center text-center gap-4 break-inside-avoid shadow-lg print:shadow-none"
             >
-              <div className="space-y-0.5">
-                <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-600">
+              <div className="space-y-1 flex flex-col items-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/tycoo-ai-logo.png"
+                  alt="Tycoo AI"
+                  className="h-7 w-auto object-contain"
+                />
+                <p className="text-[10px] font-bold uppercase tracking-widest text-neutral-500">
                   Tycoo Dining
                 </p>
                 <h2 className="text-lg font-bold">{restaurantName}</h2>

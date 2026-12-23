@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 const LINKS = [
   { href: "/admin", label: "Admin & QR" },
+  { href: "/admin/manage", label: "Manage" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/standee", label: "QR Standees" },
   { href: "/kitchen", label: "Kitchen" },
@@ -40,19 +41,28 @@ export function StaffNav({ title }: { title: string }) {
     <header className="border-b border-neutral-800 bg-black px-4 py-3">
       <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Link
-            href="/"
-            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#FACC15] text-[#000000] text-xs font-bold shrink-0"
-          >
-            TYCOO DINING
+          <Link href="/" className="shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/tycoo-ai-logo.png"
+              alt="Tycoo AI"
+              className="h-8 w-auto rounded-lg bg-white px-1.5 py-0.5 object-contain"
+            />
           </Link>
           <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#FACC15]">
+                Tycoo Dining
+              </span>
+              {shopName ? (
+                <span className="text-[10px] text-neutral-400 truncate">
+                  • {shopName}
+                </span>
+              ) : null}
+            </div>
             <h1 className="text-base sm:text-lg font-bold text-white leading-tight truncate">
               {title}
             </h1>
-            {shopName ? (
-              <p className="text-xs text-neutral-400 truncate">{shopName}</p>
-            ) : null}
           </div>
         </div>
 

@@ -91,7 +91,13 @@ export default function PrintableInvoicePage() {
         </div>
 
         <article className="bg-white border border-neutral-300 rounded-2xl p-6 space-y-4 text-sm print:border-0 print:rounded-none print:p-0">
-          <header className="text-center border-b border-dashed border-neutral-400 pb-3 space-y-0.5">
+          <header className="text-center border-b border-dashed border-neutral-400 pb-3 space-y-1 flex flex-col items-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/tycoo-ai-logo.png"
+              alt="Tycoo AI"
+              className="h-7 w-auto object-contain mb-0.5"
+            />
             <p className="text-[11px] font-bold uppercase tracking-widest">
               {data.supplier.brand} • Tax Invoice
             </p>

@@ -75,14 +75,20 @@ export default function StaffLoginPage() {
   return (
     <main className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
-        <div className="space-y-2 text-center">
+        <div className="space-y-3 text-center flex flex-col items-center">
           <Link href="/" className="inline-block">
-            <StatusBadge
-              label="Tycoo Dining"
-              emphasis="highlight"
-              theme="staff"
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/tycoo-ai-logo.png"
+              alt="Tycoo AI"
+              className="h-12 w-auto rounded-xl bg-white px-3 py-1.5 object-contain"
             />
           </Link>
+          <StatusBadge
+            label="Tycoo Dining"
+            emphasis="highlight"
+            theme="staff"
+          />
           <h1 className="text-2xl font-bold">Sign in to your station</h1>
         </div>
 
