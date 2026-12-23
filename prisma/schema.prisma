@@ -1,0 +1,416 @@
+// Tycoo AI Restaurant OS — Production PostgreSQL Schema
+// NOTE: FORCE ROW LEVEL SECURITY, composite foreign keys (restaurant_id, id),
+// partial unique indexes (1 open visit per table), and non-superuser tycoo_app role
+// are enforced in prisma/migrations/0001_init_rls/migration.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  TYCOO_OWNER
+  TYCOO_SUPPORT
+  RESTAURANT_ADMIN
+  KITCHEN
+  CASHIER
+  WAITER
+}
+
+enum RestaurantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum DietaryType {
+  VEG
+  EGG
+  NON_VEG
+}
+
+enum QrStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum VisitStatus {
+  OPEN
+  CLOSED
+}
+
+enum OrderStatus {
+  PLACED
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum BillStatus {
+  OPEN
+  BILL_REQUESTED
+  PAID_CLOSED
+  VOID
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  OTHER
+}
+
+enum WaiterCallType {
+  CALL_WAITER
+  REQUEST_BILL
+  WATER
+  OTHER
+}
+
+enum WaiterCallStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum PresenceMethod {
+  GEOFENCE
+  COUNTER_CODE
+}
+
+model Organization {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime     @default(now()) @map("created_at")
+  outlets   Restaurant[]
+
+  @@map("organizations")
+}
+
+model Restaurant {
+  id                    String           @id @default(uuid()) @db.Uuid
+  organizationId        String?          @map("organization_id") @db.Uuid
+  slug                  String           @unique
+  nameEn                String           @map("name_en")
+  nameTa                String           @default("") @map("name_ta")
+  status                RestaurantStatus @default(ACTIVE)
+  timezone              String           @default("Asia/Kolkata")
+  latitude              Float?
+  longitude             Float?
+  dailyCounterCode      String           @map("daily_counter_code")
+  dailyCounterCodeDate  DateTime         @map("daily_counter_code_date") @db.Date
+  createdAt             DateTime         @default(now()) @map("created_at")
+  updatedAt             DateTime         @updatedAt @map("updated_at")
+  organization          Organization?    @relation(fields: [organizationId], references: [id])
+
+  @@map("restaurants")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  restaurantId String?   @map("restaurant_id") @db.Uuid
+  email        String    @unique
+  name         String
+  role         UserRole
+  passwordHash String    @map("password_hash")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([restaurantId, role])
+  @@map("users")
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  valueType String   @map("value_type")
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
+model RestaurantSetting {
+  id           String   @id @default(uuid()) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  key          String
+  value        Json
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([restaurantId, key])
+  @@map("restaurant_settings")
+}
+
+model LibraryDish {
+  id                  String      @id @default(uuid()) @db.Uuid
+  nameEn              String      @map("name_en")
+  nameTa              String      @map("name_ta")
+  descriptionEn       String      @default("") @map("description_en")
+  descriptionTa       String      @default("") @map("description_ta")
+  categoryKey         String      @map("category_key")
+  dietaryType         DietaryType @map("dietary_type")
+  defaultMealTags     String[]    @map("default_meal_tags")
+  samplePhotoKey      String?     @map("sample_photo_key")
+  suggestedPricePaise Int         @default(0) @map("suggested_price_paise")
+  isActive            Boolean     @default(true) @map("is_active")
+  createdAt           DateTime    @default(now()) @map("created_at")
+
+  @@map("library_dishes")
+}
+
+model DiningTable {
+  id           String   @id @default(uuid()) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  tableNumber  Int      @map("table_number")
+  label        String   @default("")
+  capacity     Int      @default(4)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, tableNumber])
+  @@map("tables")
+}
+
+model QrCode {
+  id           String    @id @default(uuid()) @db.Uuid
+  restaurantId String    @map("restaurant_id") @db.Uuid
+  tableId      String    @map("table_id") @db.Uuid
+  token        String    @unique
+  status       QrStatus  @default(ACTIVE)
+  createdBy    String    @map("created_by") @db.Uuid
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@unique([restaurantId, id])
+  @@map("qr_codes")
+}
+
+model MenuCategory {
+  id           String  @id @default(uuid()) @db.Uuid
+  restaurantId String  @map("restaurant_id") @db.Uuid
+  nameEn       String  @map("name_en")
+  nameTa       String  @default("") @map("name_ta")
+  sortOrder    Int     @default(0) @map("sort_order")
+  isActive     Boolean @default(true) @map("is_active")
+
+  @@unique([restaurantId, id])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id            String      @id @default(uuid()) @db.Uuid
+  restaurantId  String      @map("restaurant_id") @db.Uuid
+  categoryId    String      @map("category_id") @db.Uuid
+  libraryDishId String?     @map("library_dish_id") @db.Uuid
+  nameEn        String      @map("name_en")
+  nameTa        String      @default("") @map("name_ta")
+  descriptionEn String      @default("") @map("description_en")
+  descriptionTa String      @default("") @map("description_ta")
+  dietaryType   DietaryType @map("dietary_type")
+  dietaryTags   String[]    @default([]) @map("dietary_tags")
+  mealTags      String[]    @map("meal_tags")
+  pricePaise    Int         @map("price_paise")
+  photoKey      String?     @map("photo_key")
+  isSoldOut     Boolean     @default(false) @map("is_sold_out")
+  version       Int         @default(1)
+  isActive      Boolean     @default(true) @map("is_active")
+  sortOrder     Int         @default(0) @map("sort_order")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, categoryId, sortOrder])
+  @@index([restaurantId, isActive, isSoldOut])
+  @@map("menu_items")
+}
+
+model Visit {
+  id           String      @id @default(uuid()) @db.Uuid
+  restaurantId String      @map("restaurant_id") @db.Uuid
+  tableId      String      @map("table_id") @db.Uuid
+  status       VisitStatus @default(OPEN)
+  openedAt     DateTime    @default(now()) @map("opened_at")
+  closedAt     DateTime?   @map("closed_at")
+
+  @@unique([restaurantId, id])
+  @@map("visits")
+}
+
+model DiningGroup {
+  id           String      @id @default(uuid()) @db.Uuid
+  restaurantId String      @map("restaurant_id") @db.Uuid
+  visitId      String      @map("visit_id") @db.Uuid
+  groupNumber  Int         @map("group_number")
+  joinCode     String      @map("join_code") @db.Char(4)
+  status       VisitStatus @default(OPEN)
+  openedAt     DateTime    @default(now()) @map("opened_at")
+  closedAt     DateTime?   @map("closed_at")
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, visitId, groupNumber])
+  @@index([restaurantId, visitId, status])
+  @@map("dining_groups")
+}
+
+model GuestSession {
+  id                 String          @id @default(uuid()) @db.Uuid
+  restaurantId       String          @map("restaurant_id") @db.Uuid
+  diningGroupId      String          @map("dining_group_id") @db.Uuid
+  sessionTokenHash   String          @unique @map("session_token_hash")
+  presenceVerifiedAt DateTime?       @map("presence_verified_at")
+  presenceMethod     PresenceMethod? @map("presence_method")
+  isActive           Boolean         @default(true) @map("is_active")
+  lastSeenAt         DateTime        @default(now()) @map("last_seen_at")
+  createdAt          DateTime        @default(now()) @map("created_at")
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, diningGroupId, isActive])
+  @@map("guest_sessions")
+}
+
+model CartItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  restaurantId   String   @map("restaurant_id") @db.Uuid
+  guestSessionId String   @map("guest_session_id") @db.Uuid
+  menuItemId     String   @map("menu_item_id") @db.Uuid
+  quantity       Int
+  notes          String   @default("")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([restaurantId, guestSessionId, menuItemId])
+  @@map("cart_items")
+}
+
+model Order {
+  id             String      @id @default(uuid()) @db.Uuid
+  restaurantId   String      @map("restaurant_id") @db.Uuid
+  diningGroupId  String      @map("dining_group_id") @db.Uuid
+  guestSessionId String      @map("guest_session_id") @db.Uuid
+  orderNumber    Int         @map("order_number")
+  idempotencyKey String      @map("idempotency_key")
+  status         OrderStatus @default(PLACED)
+  subtotalPaise  BigInt      @map("subtotal_paise")
+  taxTotalPaise  BigInt      @map("tax_total_paise")
+  totalPaise     BigInt      @map("total_paise")
+  placedAt       DateTime    @default(now()) @map("placed_at")
+  preparingAt    DateTime?   @map("preparing_at")
+  readyAt        DateTime?   @map("ready_at")
+  servedAt       DateTime?   @map("served_at")
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, diningGroupId, idempotencyKey])
+  @@index([restaurantId, status, placedAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                String      @id @default(uuid()) @db.Uuid
+  restaurantId      String      @map("restaurant_id") @db.Uuid
+  orderId           String      @map("order_id") @db.Uuid
+  menuItemId        String      @map("menu_item_id") @db.Uuid
+  dishNameEn        String      @map("dish_name_en")
+  dishNameTa        String      @map("dish_name_ta")
+  dietaryType       DietaryType @map("dietary_type")
+  quantity          Int
+  unitPricePaise    Int         @map("unit_price_paise")
+  taxRateBps        Int         @map("tax_rate_bps")
+  taxInclusive      Boolean     @default(false) @map("tax_inclusive")
+  lineSubtotalPaise BigInt      @map("line_subtotal_paise")
+  lineTaxPaise      BigInt      @map("line_tax_paise")
+  notes             String      @default("")
+
+  @@unique([restaurantId, id])
+  @@index([restaurantId, orderId])
+  @@map("order_items")
+}
+
+model Bill {
+  id                  String     @id @default(uuid()) @db.Uuid
+  restaurantId        String     @map("restaurant_id") @db.Uuid
+  diningGroupId       String     @map("dining_group_id") @db.Uuid
+  invoiceNumber       String?    @map("invoice_number")
+  status              BillStatus @default(OPEN)
+  subtotalPaise       BigInt     @default(0) @map("subtotal_paise")
+  cgstPaise           BigInt     @default(0) @map("cgst_paise")
+  sgstPaise           BigInt     @default(0) @map("sgst_paise")
+  serviceChargePaise  BigInt     @default(0) @map("service_charge_paise")
+  roundOffPaise       Int        @default(0) @map("round_off_paise")
+  grandTotalPaise     BigInt     @default(0) @map("grand_total_paise")
+  gstinSnapshot       String     @default("") @map("gstin_snapshot")
+  closeIdempotencyKey String?    @map("close_idempotency_key")
+  closedBy            String?    @map("closed_by") @db.Uuid
+  closedAt            DateTime?  @map("closed_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+
+  @@unique([restaurantId, id])
+  @@unique([restaurantId, diningGroupId])
+  @@map("bills")
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  restaurantId   String        @map("restaurant_id") @db.Uuid
+  billId         String        @map("bill_id") @db.Uuid
+  idempotencyKey String        @map("idempotency_key")
+  method         PaymentMethod
+  amountPaise    BigInt        @map("amount_paise")
+  reference      String        @default("")
+  recordedBy     String        @map("recorded_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId, billId])
+  @@map("payments")
+}
+
+model WaiterCall {
+  id             String           @id @default(uuid()) @db.Uuid
+  restaurantId   String           @map("restaurant_id") @db.Uuid
+  tableId        String           @map("table_id") @db.Uuid
+  diningGroupId  String           @map("dining_group_id") @db.Uuid
+  callType       WaiterCallType   @map("call_type")
+  status         WaiterCallStatus @default(OPEN)
+  acknowledgedBy String?          @map("acknowledged_by") @db.Uuid
+  resolvedBy     String?          @map("resolved_by") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at")
+  resolvedAt     DateTime?        @map("resolved_at")
+
+  @@index([restaurantId, status, createdAt])
+  @@map("waiter_calls")
+}
+
+model OutboxEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  restaurantId String   @map("restaurant_id") @db.Uuid
+  eventType    String   @map("event_type")
+  payload      Json
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([restaurantId, createdAt])
+  @@map("outbox_events")
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  restaurantId String?  @map("restaurant_id") @db.Uuid
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actorRole    String   @map("actor_role")
+  action       String
+  entityType   String   @map("entity_type")
+  entityId     String   @map("entity_id")
+  oldValue     Json?    @map("old_value")
+  newValue     Json?    @map("new_value")
+  ipAddress    String?  @map("ip_address")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([restaurantId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
