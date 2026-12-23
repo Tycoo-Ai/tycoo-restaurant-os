@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 const LINKS = [
+  { href: "/tycoo", label: "All Shops" },
   { href: "/admin", label: "Admin & QR" },
   { href: "/admin/manage", label: "Manage" },
   { href: "/admin/reports", label: "Reports" },

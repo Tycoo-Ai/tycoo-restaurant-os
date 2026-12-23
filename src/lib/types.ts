@@ -38,6 +38,7 @@ export interface RestaurantRecord {
   address: string;
   gstin: string;
   fssaiNumber: string;
+  shopLogoUrl: string | null;
   status: RestaurantStatus;
   timezone: string;
   latitude: number;

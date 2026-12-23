@@ -19,6 +19,7 @@ export async function GET() {
             id: restaurant.id,
             nameEn: restaurant.nameEn,
             nameTa: restaurant.nameTa,
+            shopLogoUrl: restaurant.shopLogoUrl,
             gstin: restaurant.gstin,
             gstRateBps: restaurant.gstRateBps,
             gstInclusive: restaurant.gstInclusive,

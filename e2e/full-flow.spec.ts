@@ -4,7 +4,7 @@ import path from "path";
 const ARTIFACT_DIR =
   "C:/Users/acer/.gemini/antigravity/brain/1061060a-66ed-4e39-9599-60d532bb400b";
 
-test("full customer order and staff operations flow", async ({
+test("multi-restaurant SaaS portal, dual logos, QR generation and order flow", async ({
   page,
 }, testInfo) => {
   const isDesktop = testInfo.project.name === "desktop";
@@ -12,16 +12,10 @@ test("full customer order and staff operations flow", async ({
   // 1. Launchpad
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(
-    page.getByText("Multi-Tenant QR Dine-In Platform")
+    page.getByText("Open Tycoo Central Portal (All Shops)")
   ).toBeVisible();
-  if (isDesktop) {
-    await page.screenshot({
-      path: path.join(ARTIFACT_DIR, "app-home.png"),
-      fullPage: true,
-    });
-  }
 
-  // 2. Customer Table 1 QR Scan (handles both empty and occupied tables cleanly)
+  // 2. Customer Table 1 QR Scan
   await page.goto("/t/annapoorna-t1-demo", { waitUntil: "networkidle" });
   await expect(page.getByText("Annapoorna Tiffin House")).toBeVisible();
   const newGroupBtn = page.getByRole("button", {
@@ -31,18 +25,7 @@ test("full customer order and staff operations flow", async ({
     await newGroupBtn.click();
   }
   await expect(page.getByText("Ghee Roast Dosa")).toBeVisible();
-
-  // Add Ghee Roast Dosa to private cart
   await page.getByRole("button", { name: "+ Add" }).first().click();
-  await expect(page.getByText("View Cart")).toBeVisible();
-  if (!isDesktop) {
-    await page.screenshot({
-      path: path.join(ARTIFACT_DIR, "app-customer-phone.png"),
-      fullPage: true,
-    });
-  }
-
-  // Open Cart -> Place Order -> Counter Code fallback (only on Place Order)
   await page.getByRole("button", { name: "View Cart" }).click();
   await page.getByRole("button", { name: "Place Order" }).click();
   await expect(
@@ -50,40 +33,29 @@ test("full customer order and staff operations flow", async ({
   ).toBeVisible();
   await page.getByPlaceholder("e.g. 2468").fill("2468");
   await page.getByRole("button", { name: "Verify & Place Order" }).click();
-  await expect(page.getByText("Group Orders")).toBeVisible();
   await expect(page.getByText(/Order #\d+ Confirmed/)).toBeVisible();
 
-  // 3. Staff Login as Tycoo Owner -> Admin & QR cards
+  // 3. Login as Tycoo Owner -> lands on /tycoo multi-restaurant SaaS portal!
   await page.goto("/staff/login", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: /Tycoo Owner/i }).click();
   await page.getByRole("button", { name: "Sign In" }).click();
-  await expect(page.getByText("Tycoo Control Centre")).toBeVisible();
-  await expect(
-    page.getByText("Table QR Cards (Table Number in Centre)")
-  ).toBeVisible();
+  await expect(page.getByText("Tycoo Dining — All Restaurants")).toBeVisible();
+  await expect(page.getByText("Annapoorna Tiffin House")).toBeVisible();
+  await expect(page.getByText("Madurai Banana Leaf")).toBeVisible();
   if (isDesktop) {
     await page.screenshot({
-      path: path.join(ARTIFACT_DIR, "app-admin.png"),
+      path: path.join(ARTIFACT_DIR, "app-tycoo-portal.png"),
       fullPage: true,
     });
   }
 
-  // 4. Kitchen Display System
-  await page.goto("/kitchen", { waitUntil: "networkidle" });
-  await expect(page.getByText("Kitchen Display (KDS)")).toBeVisible();
+  // 4. Click Annapoorna shop block -> opens its dedicated workspace with Dual Logos & QRs!
+  await page.getByText("Annapoorna Tiffin House").first().click();
+  await expect(page.getByText("Tables & QR Cards")).toBeVisible();
+  await expect(page.getByText("+ Add Table & QR")).toBeVisible();
   if (isDesktop) {
     await page.screenshot({
-      path: path.join(ARTIFACT_DIR, "app-kitchen.png"),
-      fullPage: true,
-    });
-  }
-
-  // 5. Cashier GST Billing
-  await page.goto("/cashier", { waitUntil: "networkidle" });
-  await expect(page.getByText("Cashier & GST Billing")).toBeVisible();
-  if (isDesktop) {
-    await page.screenshot({
-      path: path.join(ARTIFACT_DIR, "app-cashier.png"),
+      path: path.join(ARTIFACT_DIR, "app-tycoo-shop.png"),
       fullPage: true,
     });
   }

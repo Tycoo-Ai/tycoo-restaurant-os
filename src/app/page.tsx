@@ -78,22 +78,22 @@ export default function HomePage() {
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
             <Link
-              href="/t/annapoorna-t1-demo"
+              href="/tycoo"
               className="inline-flex items-center justify-center h-11 px-5 rounded-xl bg-[#FACC15] text-[#000000] font-semibold text-sm hover:bg-[#eab308] tycoo-transition"
             >
-              Open Customer Table 1
+              Open Tycoo Central Portal (All Shops)
+            </Link>
+            <Link
+              href="/t/annapoorna-t1-demo"
+              className="inline-flex items-center justify-center h-11 px-5 rounded-xl border border-neutral-700 bg-neutral-900 text-white font-semibold text-sm hover:bg-neutral-800 tycoo-transition"
+            >
+              Customer Table 1
             </Link>
             <Link
               href="/staff/login"
               className="inline-flex items-center justify-center h-11 px-5 rounded-xl border border-neutral-700 bg-neutral-900 text-white font-semibold text-sm hover:bg-neutral-800 tycoo-transition"
             >
               Staff &amp; Tycoo Login
-            </Link>
-            <Link
-              href="/api/v1/health"
-              className="inline-flex items-center justify-center h-11 px-4 rounded-xl border border-neutral-800 text-neutral-300 font-medium text-sm hover:text-white tycoo-transition"
-            >
-              API Health
             </Link>
           </div>
         </header>

@@ -61,7 +61,9 @@ export default function StaffLoginPage() {
         return;
       }
       const role = json.data.user.role as string;
-      if (role === "KITCHEN") router.push("/kitchen");
+      if (role === "TYCOO_OWNER" || role === "TYCOO_SUPPORT")
+        router.push("/tycoo");
+      else if (role === "KITCHEN") router.push("/kitchen");
       else if (role === "WAITER") router.push("/waiter");
       else if (role === "CASHIER") router.push("/cashier");
       else router.push("/admin");

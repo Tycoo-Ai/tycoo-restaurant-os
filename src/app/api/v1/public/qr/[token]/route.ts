@@ -90,6 +90,7 @@ export async function GET(
             id: restaurant.id,
             nameEn: restaurant.nameEn,
             nameTa: restaurant.nameTa,
+            shopLogoUrl: restaurant.shopLogoUrl,
             defaultLang: restaurant.defaultLang,
             gstExclusive: !restaurant.gstInclusive,
             gstRateBps: restaurant.gstRateBps,

@@ -35,6 +35,7 @@ interface QrResolveData {
     id: string;
     nameEn: string;
     nameTa: string;
+    shopLogoUrl: string | null;
     defaultLang: Lang;
     gstExclusive: boolean;
     gstRateBps: number;
@@ -648,9 +649,23 @@ export default function CustomerTablePage() {
                   alt="Tycoo AI"
                   className="h-5 w-auto object-contain"
                 />
-                <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                  Dining
-                </span>
+                {qrData.restaurant.shopLogoUrl ? (
+                  <>
+                    <span className="text-neutral-300 text-xs font-bold">
+                      ×
+                    </span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={qrData.restaurant.shopLogoUrl}
+                      alt={restName}
+                      className="h-5 w-5 rounded object-cover"
+                    />
+                  </>
+                ) : (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                    Dining
+                  </span>
+                )}
               </div>
               <h1 className="text-lg font-bold leading-tight">{restName}</h1>
               <div className="flex flex-wrap items-center gap-2 mt-1">
