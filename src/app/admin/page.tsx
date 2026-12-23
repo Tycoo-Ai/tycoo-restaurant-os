@@ -3,14 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { StaffNav } from "@/components/StaffNav";
-import {
-  Button,
-  Card,
-  ErrorState,
-  Skeleton,
-  StatusBadge,
-  Toast,
-} from "@/components/ui";
+import { Card, ErrorState, Skeleton, StatusBadge } from "@/components/ui";
 import { formatInr } from "@/lib/money";
 
 interface TableQrItem {
@@ -43,7 +36,6 @@ export default function AdminPage() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -85,35 +77,12 @@ export default function AdminPage() {
     void load();
   }, [load]);
 
-  async function regenerateQr(tableId: string) {
-    const res = await fetch("/api/v1/admin/qr/regenerate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tableId }),
-    });
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      setToast(
-        json.error?.message ||
-          "Only Tycoo Owner/Support can regenerate QR codes."
-      );
-      return;
-    }
-    setToast("QR regenerated — old QR token revoked immediately.");
-    window.setTimeout(() => setToast(null), 3500);
-    void load();
-  }
-
   const isTycoo = role === "TYCOO_OWNER" || role === "TYCOO_SUPPORT";
 
   return (
     <div className="min-h-screen bg-black text-white">
       <StaffNav title={isTycoo ? "Tycoo Control Centre" : "Restaurant Admin"} />
       <main className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
-        {toast ? (
-          <Toast theme="staff" variant="confirmed" message={toast} />
-        ) : null}
-
         {loading ? (
           <Skeleton theme="staff" className="h-56 w-full" />
         ) : error ? (
@@ -211,16 +180,9 @@ export default function AdminPage() {
                           Open Customer Menu
                         </Link>
                       ) : null}
-                      {isTycoo ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          theme="staff"
-                          onClick={() => void regenerateQr(t.id)}
-                        >
-                          Regenerate QR
-                        </Button>
-                      ) : null}
+                      <span className="inline-flex h-9 px-3 items-center rounded-lg border border-neutral-700 bg-neutral-900 text-neutral-300 text-xs font-semibold">
+                        Permanent QR
+                      </span>
                     </div>
                   </Card>
                 ))}

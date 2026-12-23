@@ -671,17 +671,34 @@ export function createNewQrForTable(
   actorUserId: string,
   actorRole: string
 ): QrCodeRecord {
-  const now = new Date().toISOString();
-  const existing = ctx.db.qrCodes.filter(
+  const existingActive = ctx.db.qrCodes.find(
     (q) =>
       q.restaurantId === ctx.restaurantId &&
       q.tableId === tableId &&
       q.status === "ACTIVE"
   );
-  for (const old of existing) {
-    old.status = "REVOKED";
-    old.revokedAt = now;
+  // Permanent QR Rule: Once created for a table in a shop, it cannot be regenerated.
+  if (existingActive) {
+    throw new AppError(
+      "IDEMPOTENCY_CONFLICT",
+      "This table already has a permanent QR code bound to this shop. Regeneration is disabled.",
+      409
+    );
   }
+
+  // Strict Shop Binding Rule: A table's QR can NEVER merge with or link to another shop.
+  const table = ctx.db.tables.find(
+    (t) => t.restaurantId === ctx.restaurantId && t.id === tableId
+  );
+  if (!table) {
+    throw new AppError(
+      "TENANT_ISOLATION_VIOLATION",
+      "Table does not belong to this restaurant. Cross-shop QR binding is forbidden.",
+      403
+    );
+  }
+
+  const now = new Date().toISOString();
   const next: QrCodeRecord = {
     id: randomUUID(),
     restaurantId: ctx.restaurantId,
@@ -696,11 +713,16 @@ export function createNewQrForTable(
   ctx.appendAudit({
     actorUserId,
     actorRole,
-    action: existing.length > 0 ? "QR_REGENERATED" : "QR_GENERATED",
+    action: "QR_GENERATED",
     entityType: "qr_code",
     entityId: next.id,
-    oldValue: existing.map((q) => q.token),
-    newValue: { tableId, token: next.token },
+    oldValue: null,
+    newValue: {
+      restaurantId: ctx.restaurantId,
+      tableId,
+      token: next.token,
+      permanent: true,
+    },
   });
   return next;
 }

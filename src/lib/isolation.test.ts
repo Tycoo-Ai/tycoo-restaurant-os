@@ -43,24 +43,18 @@ describe("Tenant Isolation, Security & QR Lifecycle", () => {
     expect(tenantBItems).not.toContain("item-ghee-dosa");
   });
 
-  it("revokes old QR immediately on regeneration and records an audit log", () => {
-    const res = withTenantContext(DEMO_RESTAURANT_ID, (ctx) => {
-      const created = createNewQrForTable(
-        ctx,
-        "tbl-1-1",
-        "u-tycoo-owner",
-        "TYCOO_OWNER"
-      );
-      const oldQr = ctx.db.qrCodes.find(
-        (q) => q.token === "annapoorna-t1-demo"
-      );
-      const audit = ctx.db.auditLogs[0];
-      return { created, oldQr, audit };
-    });
-    expect(res.oldQr?.status).toBe("REVOKED");
-    expect(res.created.status).toBe("ACTIVE");
-    expect(res.created.token).not.toBe("annapoorna-t1-demo");
-    expect(res.audit?.action).toBe("QR_REGENERATED");
+  it("enforces permanent QR codes (cannot regenerate) and blocks cross-shop table binding", () => {
+    expect(() =>
+      withTenantContext(DEMO_RESTAURANT_ID, (ctx) =>
+        createNewQrForTable(ctx, "tbl-1-1", "u-tycoo-owner", "TYCOO_OWNER")
+      )
+    ).toThrow(/permanent QR code/);
+
+    expect(() =>
+      withTenantContext(DEMO_RESTAURANT_ID, (ctx) =>
+        createNewQrForTable(ctx, "tbl-2-1", "u-tycoo-owner", "TYCOO_OWNER")
+      )
+    ).toThrow(/Cross-shop QR binding is forbidden/);
   });
 
   it("verifies scrypt password hashes and rejects tampered signed cookies", () => {

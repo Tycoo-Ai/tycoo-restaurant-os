@@ -146,11 +146,10 @@ export async function PATCH(
         }
 
         if (parsed.data.regenerateQrTableId) {
-          createNewQrForTable(
-            ctx,
-            parsed.data.regenerateQrTableId,
-            actor.userId,
-            actor.role
+          throw new AppError(
+            "IDEMPOTENCY_CONFLICT",
+            "QR codes are permanent once created and locked to this shop. Regeneration is disabled.",
+            409
           );
         }
 

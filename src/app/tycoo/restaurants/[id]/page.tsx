@@ -316,7 +316,7 @@ export default function TycooRestaurantWorkspacePage() {
                       <div className="space-y-0.5">
                         <p className="font-bold text-sm">{rest.nameEn}</p>
                         <p className="text-[11px] text-neutral-600">
-                          Table {t.tableNumber} • Scan to order
+                          Table {t.tableNumber} • Permanent Shop-Locked QR
                         </p>
                       </div>
 
@@ -329,18 +329,9 @@ export default function TycooRestaurantWorkspacePage() {
                             Open Menu
                           </Link>
                         ) : null}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void patchShop(
-                              { regenerateQrTableId: t.id },
-                              `Table ${t.tableNumber} QR regenerated (old QR revoked).`
-                            )
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-black text-white text-xs font-bold cursor-pointer"
-                        >
-                          Regenerate QR
-                        </button>
+                        <span className="px-3 py-1.5 rounded-lg bg-neutral-100 text-neutral-800 border border-neutral-300 text-xs font-semibold">
+                          Locked • Permanent
+                        </span>
                       </div>
                     </article>
                   ))}
