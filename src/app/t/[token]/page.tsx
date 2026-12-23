@@ -605,6 +605,9 @@ export default function CustomerTablePage() {
         <div className="max-w-lg mx-auto space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-neutral-600">
+                Tycoo Dining
+              </p>
               <h1 className="text-lg font-bold leading-tight">{restName}</h1>
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <StatusBadge

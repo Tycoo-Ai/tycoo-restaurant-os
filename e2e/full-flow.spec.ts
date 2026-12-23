@@ -24,7 +24,9 @@ test("full customer order and staff operations flow", async ({
   // 2. Customer Table 1 QR Scan (handles both empty and occupied tables cleanly)
   await page.goto("/t/annapoorna-t1-demo", { waitUntil: "networkidle" });
   await expect(page.getByText("Annapoorna Tiffin House")).toBeVisible();
-  const newGroupBtn = page.getByRole("button", { name: "Start Separate Group" });
+  const newGroupBtn = page.getByRole("button", {
+    name: "Start Separate Group",
+  });
   if (await newGroupBtn.isVisible().catch(() => false)) {
     await newGroupBtn.click();
   }

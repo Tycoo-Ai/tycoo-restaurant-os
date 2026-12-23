@@ -57,7 +57,7 @@ export default function HomePage() {
       <div className="max-w-5xl mx-auto space-y-8">
         <header className="space-y-3 border-b border-neutral-800 pb-6">
           <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#FACC15] text-[#000000] text-xs font-bold uppercase tracking-wider">
-            Tycoo AI Restaurant OS
+            Tycoo Dining
           </div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
             Multi-Tenant QR Dine-In Platform

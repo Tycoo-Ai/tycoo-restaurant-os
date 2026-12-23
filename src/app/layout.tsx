@@ -17,8 +17,8 @@ const notoSansTamil = Noto_Sans_Tamil({
 });
 
 export const metadata: Metadata = {
-  title: "Tycoo AI Restaurant OS",
-  description: "Multi-restaurant QR dine-in platform",
+  title: "Tycoo Dining",
+  description: "Tycoo Dining — Multi-restaurant QR dine-in platform",
 };
 
 export default function RootLayout({

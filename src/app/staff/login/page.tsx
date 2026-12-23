@@ -78,7 +78,7 @@ export default function StaffLoginPage() {
         <div className="space-y-2 text-center">
           <Link href="/" className="inline-block">
             <StatusBadge
-              label="Tycoo Staff & Control Centre"
+              label="Tycoo Dining"
               emphasis="highlight"
               theme="staff"
             />

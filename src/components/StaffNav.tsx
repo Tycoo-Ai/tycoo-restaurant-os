@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -14,6 +14,20 @@ const LINKS = [
 export function StaffNav({ title }: { title: string }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [shopName, setShopName] = useState<string>("");
+
+  useEffect(() => {
+    fetch("/api/v1/auth/me")
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.success && json.data?.restaurant?.nameEn) {
+          setShopName(json.data.restaurant.nameEn);
+        }
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, []);
 
   async function logout() {
     await fetch("/api/v1/auth/logout", { method: "POST" });
@@ -23,14 +37,21 @@ export function StaffNav({ title }: { title: string }) {
   return (
     <header className="border-b border-neutral-800 bg-black px-4 py-3">
       <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/"
-            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#FACC15] text-[#000000] text-xs font-bold"
+            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#FACC15] text-[#000000] text-xs font-bold shrink-0"
           >
-            TYCOO
+            TYCOO DINING
           </Link>
-          <h1 className="text-lg font-bold text-white">{title}</h1>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-bold text-white leading-tight truncate">
+              {title}
+            </h1>
+            {shopName ? (
+              <p className="text-xs text-neutral-400 truncate">{shopName}</p>
+            ) : null}
+          </div>
         </div>
 
         <nav className="flex flex-wrap items-center gap-1.5">
