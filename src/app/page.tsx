@@ -59,9 +59,9 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/tycoo-ai-logo.png"
+              src="/tycoo-ai-logo-dark.png"
               alt="Tycoo AI"
-              className="h-11 w-auto rounded-xl bg-white px-2.5 py-1 object-contain"
+              className="h-12 w-auto object-contain"
             />
             <div className="inline-flex items-center px-3 py-1 rounded-full bg-[#FACC15] text-[#000000] text-xs font-bold uppercase tracking-wider">
               Tycoo Dining

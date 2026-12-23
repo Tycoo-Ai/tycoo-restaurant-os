@@ -165,9 +165,9 @@ export default function TycooCentralPortalPage() {
             <Link href="/">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/tycoo-ai-logo.png"
+                src="/tycoo-ai-logo-dark.png"
                 alt="Tycoo AI"
-                className="h-9 w-auto rounded-lg bg-white px-2 py-0.5 object-contain"
+                className="h-10 w-auto object-contain"
               />
             </Link>
             <div>

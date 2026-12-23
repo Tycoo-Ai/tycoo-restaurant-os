@@ -81,9 +81,9 @@ export default function StaffLoginPage() {
           <Link href="/" className="inline-block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/tycoo-ai-logo.png"
+              src="/tycoo-ai-logo-dark.png"
               alt="Tycoo AI"
-              className="h-12 w-auto rounded-xl bg-white px-3 py-1.5 object-contain"
+              className="h-14 w-auto object-contain"
             />
           </Link>
           <StatusBadge

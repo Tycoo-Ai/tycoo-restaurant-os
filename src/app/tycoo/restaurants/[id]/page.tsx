@@ -143,23 +143,23 @@ export default function TycooRestaurantWorkspacePage() {
               ← All Shops
             </Link>
             {/* Dual Logos: Tycoo AI + Shop Logo */}
-            <div className="flex items-center gap-2 rounded-xl bg-white px-2 py-1 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/tycoo-ai-logo.png"
+                src="/tycoo-ai-logo-dark.png"
                 alt="Tycoo AI"
-                className="h-6 w-auto object-contain"
+                className="h-7 w-auto object-contain"
               />
-              <span className="text-neutral-300 font-bold">×</span>
+              <span className="text-neutral-500 font-bold">×</span>
               {rest?.shopLogoUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={rest.shopLogoUrl}
                   alt={rest.nameEn}
-                  className="h-6 w-6 rounded object-cover"
+                  className="h-7 w-7 rounded-lg bg-white object-cover"
                 />
               ) : (
-                <span className="text-[11px] font-black text-black px-1">
+                <span className="h-7 w-7 rounded-lg bg-white text-[11px] font-black text-black flex items-center justify-center">
                   {rest?.nameEn?.slice(0, 2).toUpperCase() || "SH"}
                 </span>
               )}

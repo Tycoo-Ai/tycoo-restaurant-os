@@ -45,9 +45,9 @@ export function StaffNav({ title }: { title: string }) {
           <Link href="/" className="shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/tycoo-ai-logo.png"
+              src="/tycoo-ai-logo-dark.png"
               alt="Tycoo AI"
-              className="h-8 w-auto rounded-lg bg-white px-1.5 py-0.5 object-contain"
+              className="h-9 w-auto object-contain"
             />
           </Link>
           <div className="min-w-0">
