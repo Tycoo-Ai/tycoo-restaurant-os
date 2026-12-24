@@ -1,8 +1,7 @@
-import { randomUUID } from "crypto";
 import { AppError, fail, ok } from "@/lib/api";
 import { waiterCallSchema } from "@/lib/contracts";
+import { withPgTenantContext } from "@/lib/prisma";
 import { requireActiveGuestSession } from "@/lib/session";
-import { withTenantContext } from "@/lib/store";
 
 export async function POST(req: Request) {
   try {
@@ -17,65 +16,60 @@ export async function POST(req: Request) {
       );
     }
 
-    return ok(
-      withTenantContext(guest.restaurantId, (ctx) => {
-        const group = ctx.db.diningGroups.find(
-          (g) =>
-            g.restaurantId === ctx.restaurantId && g.id === guest.diningGroupId
-        );
-        const visit = group
-          ? ctx.db.visits.find(
-              (v) =>
-                v.restaurantId === ctx.restaurantId && v.id === group.visitId
-            )
-          : undefined;
-        const table = visit
-          ? ctx.db.tables.find(
-              (t) =>
-                t.restaurantId === ctx.restaurantId && t.id === visit.tableId
-            )
-          : undefined;
-        if (!group || !table) {
-          throw new AppError("NOT_FOUND", "Table group not found.", 404);
-        }
+    const call = await withPgTenantContext(guest.restaurantId, async (tx) => {
+      const group = await tx.diningGroup.findUnique({
+        where: {
+          restaurantId_id: {
+            restaurantId: guest.restaurantId,
+            id: guest.diningGroupId,
+          },
+        },
+      });
+      if (!group)
+        throw new AppError("NOT_FOUND", "Dining group not found.", 404);
+      const visit = await tx.visit.findUnique({
+        where: {
+          restaurantId_id: {
+            restaurantId: guest.restaurantId,
+            id: group.visitId,
+          },
+        },
+      });
+      if (!visit) throw new AppError("NOT_FOUND", "Visit not found.", 404);
 
-        const call = {
-          id: randomUUID(),
-          restaurantId: ctx.restaurantId,
-          tableId: table.id,
-          tableNumber: table.tableNumber,
+      const created = await tx.waiterCall.create({
+        data: {
+          restaurantId: guest.restaurantId,
+          tableId: visit.tableId,
           diningGroupId: group.id,
-          groupNumber: group.groupNumber,
           callType: parsed.data.callType,
-          status: "OPEN" as const,
-          acknowledgedBy: null,
-          resolvedBy: null,
-          createdAt: new Date().toISOString(),
-          resolvedAt: null,
-        };
-        ctx.db.waiterCalls.unshift(call);
+          status: "OPEN",
+        },
+      });
 
-        if (parsed.data.callType === "REQUEST_BILL") {
-          const bill = ctx.db.bills.find(
-            (b) =>
-              b.restaurantId === ctx.restaurantId &&
-              b.diningGroupId === group.id
-          );
-          if (bill && bill.status === "OPEN") {
-            bill.status = "BILL_REQUESTED";
-          }
-        }
-
-        ctx.emitEvent("waiter_call.created", {
-          callId: call.id,
-          tableNumber: table.tableNumber,
-          callType: call.callType,
+      if (parsed.data.callType === "REQUEST_BILL") {
+        await tx.bill.updateMany({
+          where: {
+            restaurantId: guest.restaurantId,
+            diningGroupId: group.id,
+            status: "OPEN",
+          },
+          data: { status: "BILL_REQUESTED" },
         });
+      }
 
-        return call;
-      }),
-      201
-    );
+      await tx.outboxEvent.create({
+        data: {
+          restaurantId: guest.restaurantId,
+          eventType: "waiter_call.created",
+          payload: { callId: created.id, callType: created.callType },
+        },
+      });
+
+      return created;
+    });
+
+    return ok(call, 201);
   } catch (err) {
     return fail(err);
   }

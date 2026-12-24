@@ -1,14 +1,12 @@
-import { randomUUID } from "crypto";
 import { AppError, fail, ok } from "@/lib/api";
 import { joinVisitSchema } from "@/lib/contracts";
 import { generateOpaqueToken, sha256Hex } from "@/lib/crypto";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
 import { setGuestCookie } from "@/lib/session";
 import {
   assertRateLimit,
   clearRateLimit,
-  getRawStore,
   recordRateLimitFailure,
-  withTenantContext,
 } from "@/lib/store";
 
 export async function POST(req: Request) {
@@ -23,11 +21,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = getRawStore();
-    const qr = db.qrCodes.find(
-      (q) => q.token === parsed.data.qrToken && q.status === "ACTIVE"
-    );
-    if (!qr) {
+    const prisma = getPrisma();
+    const qr = await prisma.qrCode.findUnique({
+      where: { token: parsed.data.qrToken },
+    });
+    if (!qr || qr.status !== "ACTIVE") {
       throw new AppError("QR_INVALID", "This QR code is not active.", 404);
     }
 
@@ -35,13 +33,14 @@ export async function POST(req: Request) {
     assertRateLimit(rateKey, 5, 10 * 60 * 1000);
 
     const rawSessionToken = generateOpaqueToken(24);
-    const result = withTenantContext(qr.restaurantId, (ctx) => {
-      const visit = ctx.db.visits.find(
-        (v) =>
-          v.restaurantId === ctx.restaurantId &&
-          v.tableId === qr.tableId &&
-          v.status === "OPEN"
-      );
+    const result = await withPgTenantContext(qr.restaurantId, async (tx) => {
+      const visit = await tx.visit.findFirst({
+        where: {
+          restaurantId: qr.restaurantId,
+          tableId: qr.tableId,
+          status: "OPEN",
+        },
+      });
       if (!visit) {
         throw new AppError(
           "NOT_FOUND",
@@ -50,13 +49,14 @@ export async function POST(req: Request) {
         );
       }
 
-      const group = ctx.db.diningGroups.find(
-        (g) =>
-          g.restaurantId === ctx.restaurantId &&
-          g.visitId === visit.id &&
-          g.status === "OPEN" &&
-          g.joinCode === parsed.data.joinCode
-      );
+      const group = await tx.diningGroup.findFirst({
+        where: {
+          restaurantId: qr.restaurantId,
+          visitId: visit.id,
+          status: "OPEN",
+          joinCode: parsed.data.joinCode,
+        },
+      });
       if (!group) {
         recordRateLimitFailure(rateKey, 5, 10 * 60 * 1000);
         throw new AppError(
@@ -67,20 +67,19 @@ export async function POST(req: Request) {
       }
 
       clearRateLimit(rateKey);
-      const now = new Date().toISOString();
-      ctx.db.guestSessions.push({
-        id: randomUUID(),
-        restaurantId: ctx.restaurantId,
-        diningGroupId: group.id,
-        sessionTokenHash: sha256Hex(rawSessionToken),
-        presenceVerifiedAt: null,
-        presenceMethod: null,
-        isActive: true,
-        lastSeenAt: now,
-        createdAt: now,
+      await tx.guestSession.create({
+        data: {
+          restaurantId: qr.restaurantId,
+          diningGroupId: group.id,
+          sessionTokenHash: sha256Hex(rawSessionToken),
+          isActive: true,
+        },
       });
 
-      const table = ctx.db.tables.find((t) => t.id === qr.tableId);
+      const table = await tx.diningTable.findFirst({
+        where: { restaurantId: qr.restaurantId, id: qr.tableId },
+      });
+
       return {
         visitId: visit.id,
         diningGroupId: group.id,

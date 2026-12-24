@@ -1,4 +1,3 @@
-import { randomUUID } from "crypto";
 import { AppError, fail, ok } from "@/lib/api";
 import { startVisitSchema } from "@/lib/contracts";
 import {
@@ -6,8 +5,8 @@ import {
   generateOpaqueToken,
   sha256Hex,
 } from "@/lib/crypto";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
 import { setGuestCookie } from "@/lib/session";
-import { getRawStore, withTenantContext } from "@/lib/store";
 
 export async function POST(req: Request) {
   try {
@@ -17,94 +16,89 @@ export async function POST(req: Request) {
       throw new AppError("VALIDATION_ERROR", "Invalid QR token.", 400);
     }
 
-    const db = getRawStore();
-    const qr = db.qrCodes.find(
-      (q) => q.token === parsed.data.qrToken && q.status === "ACTIVE"
-    );
-    if (!qr) {
+    const prisma = getPrisma();
+    const qr = await prisma.qrCode.findUnique({
+      where: { token: parsed.data.qrToken },
+    });
+    if (!qr || qr.status !== "ACTIVE") {
       throw new AppError("QR_INVALID", "This QR code is not active.", 404);
     }
 
     const rawSessionToken = generateOpaqueToken(24);
-    const result = withTenantContext(qr.restaurantId, (ctx) => {
-      const table = ctx.db.tables.find(
-        (t) =>
-          t.restaurantId === ctx.restaurantId &&
-          t.id === qr.tableId &&
-          t.isActive
-      );
+    const result = await withPgTenantContext(qr.restaurantId, async (tx) => {
+      const table = await tx.diningTable.findFirst({
+        where: {
+          restaurantId: qr.restaurantId,
+          id: qr.tableId,
+          isActive: true,
+        },
+      });
       if (!table) throw new AppError("NOT_FOUND", "Table not found.", 404);
 
-      const now = new Date().toISOString();
-      // Single open visit per table enforced here (partial unique index in PostgreSQL)
-      let visit = ctx.db.visits.find(
-        (v) =>
-          v.restaurantId === ctx.restaurantId &&
-          v.tableId === table.id &&
-          v.status === "OPEN"
-      );
-      if (!visit) {
-        visit = {
-          id: randomUUID(),
-          restaurantId: ctx.restaurantId,
+      // Single OPEN visit per table (enforced by partial unique index visits_one_open_per_table)
+      let visit = await tx.visit.findFirst({
+        where: {
+          restaurantId: qr.restaurantId,
           tableId: table.id,
           status: "OPEN",
-          openedAt: now,
-          closedAt: null,
-        };
-        ctx.db.visits.push(visit);
+        },
+      });
+      if (!visit) {
+        visit = await tx.visit.create({
+          data: {
+            restaurantId: qr.restaurantId,
+            tableId: table.id,
+            status: "OPEN",
+          },
+        });
       }
 
-      const existingGroups = ctx.db.diningGroups.filter(
-        (g) => g.restaurantId === ctx.restaurantId && g.visitId === visit.id
-      );
-      const groupNumber = existingGroups.length + 1;
-      const group = {
-        id: randomUUID(),
-        restaurantId: ctx.restaurantId,
-        visitId: visit.id,
-        groupNumber,
-        joinCode: generate4DigitCode(),
-        status: "OPEN" as const,
-        openedAt: now,
-        closedAt: null,
-      };
-      ctx.db.diningGroups.push(group);
-
-      ctx.db.bills.push({
-        id: randomUUID(),
-        restaurantId: ctx.restaurantId,
-        diningGroupId: group.id,
-        invoiceNumber: null,
-        status: "OPEN",
-        subtotalPaise: 0,
-        cgstPaise: 0,
-        sgstPaise: 0,
-        serviceChargePaise: 0,
-        roundOffPaise: 0,
-        grandTotalPaise: 0,
-        gstinSnapshot: ctx.getRestaurant().gstin,
-        closeIdempotencyKey: null,
-        closedBy: null,
-        closedAt: null,
-        createdAt: now,
+      const existingCount = await tx.diningGroup.count({
+        where: { restaurantId: qr.restaurantId, visitId: visit.id },
+      });
+      const group = await tx.diningGroup.create({
+        data: {
+          restaurantId: qr.restaurantId,
+          visitId: visit.id,
+          groupNumber: existingCount + 1,
+          joinCode: generate4DigitCode(),
+          status: "OPEN",
+        },
       });
 
-      const session = {
-        id: randomUUID(),
-        restaurantId: ctx.restaurantId,
-        diningGroupId: group.id,
-        sessionTokenHash: sha256Hex(rawSessionToken),
-        presenceVerifiedAt: null,
-        presenceMethod: null,
-        isActive: true,
-        lastSeenAt: now,
-        createdAt: now,
-      };
-      ctx.db.guestSessions.push(session);
-      ctx.emitEvent("visit.updated", {
-        tableId: table.id,
-        tableNumber: table.tableNumber,
+      const gstSetting = await tx.restaurantSetting.findUnique({
+        where: {
+          restaurantId_key: {
+            restaurantId: qr.restaurantId,
+            key: "restaurant.gstin",
+          },
+        },
+      });
+
+      await tx.bill.create({
+        data: {
+          restaurantId: qr.restaurantId,
+          diningGroupId: group.id,
+          status: "OPEN",
+          gstinSnapshot: String(gstSetting?.value ?? "00AAAAA0000A1Z0"),
+        },
+      });
+
+      await tx.guestSession.create({
+        data: {
+          restaurantId: qr.restaurantId,
+          diningGroupId: group.id,
+          sessionTokenHash: sha256Hex(rawSessionToken),
+          isActive: true,
+        },
+      });
+
+      await tx.outboxEvent.create({
+        data: {
+          restaurantId: qr.restaurantId,
+          eventType: "visit.updated",
+          payload: { tableId: table.id, tableNumber: table.tableNumber },
+        },
       });
 
       return {

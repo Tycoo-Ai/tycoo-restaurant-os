@@ -1,6 +1,6 @@
 import { AppError, fail, ok } from "@/lib/api";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
 import { getGuestSession } from "@/lib/session";
-import { getRawStore, withTenantContext } from "@/lib/store";
 
 export async function GET(
   _req: Request,
@@ -8,8 +8,8 @@ export async function GET(
 ) {
   try {
     const { token } = await context.params;
-    const db = getRawStore();
-    const qr = db.qrCodes.find((q) => q.token === token);
+    const prisma = getPrisma();
+    const qr = await prisma.qrCode.findUnique({ where: { token } });
     if (!qr) {
       throw new AppError(
         "QR_INVALID",
@@ -25,86 +25,103 @@ export async function GET(
       );
     }
 
+    const restaurant = await prisma.restaurant.findUnique({
+      where: { id: qr.restaurantId },
+    });
+    if (!restaurant) {
+      throw new AppError("NOT_FOUND", "Restaurant not found.", 404);
+    }
+    if (restaurant.status === "SUSPENDED") {
+      throw new AppError(
+        "RESTAURANT_SUSPENDED",
+        "This restaurant is temporarily unavailable.",
+        403
+      );
+    }
+
     const guest = await getGuestSession();
 
-    return ok(
-      withTenantContext(qr.restaurantId, (ctx) => {
-        const restaurant = ctx.getRestaurant();
-        if (restaurant.status === "SUSPENDED") {
-          throw new AppError(
-            "RESTAURANT_SUSPENDED",
-            "This restaurant is temporarily unavailable.",
-            403
-          );
-        }
-        const table = ctx.db.tables.find(
-          (t) =>
-            t.restaurantId === ctx.restaurantId &&
-            t.id === qr.tableId &&
-            t.isActive
-        );
-        if (!table) {
-          throw new AppError("NOT_FOUND", "Table not found or inactive.", 404);
-        }
-
-        const openVisit =
-          ctx.db.visits.find(
-            (v) =>
-              v.restaurantId === ctx.restaurantId &&
-              v.tableId === table.id &&
-              v.status === "OPEN"
-          ) ?? null;
-
-        let recognizedGroup: {
-          diningGroupId: string;
-          groupNumber: number;
-          joinCode: string;
-          presenceVerified: boolean;
-        } | null = null;
-
-        if (
-          guest &&
-          guest.isActive &&
-          guest.restaurantId === ctx.restaurantId &&
-          openVisit
-        ) {
-          const group = ctx.db.diningGroups.find(
-            (g) =>
-              g.restaurantId === ctx.restaurantId &&
-              g.id === guest.diningGroupId &&
-              g.visitId === openVisit.id &&
-              g.status === "OPEN"
-          );
-          if (group) {
-            recognizedGroup = {
-              diningGroupId: group.id,
-              groupNumber: group.groupNumber,
-              joinCode: group.joinCode,
-              presenceVerified: Boolean(guest.presenceVerifiedAt),
-            };
-          }
-        }
-
-        return {
-          restaurant: {
-            id: restaurant.id,
-            nameEn: restaurant.nameEn,
-            nameTa: restaurant.nameTa,
-            shopLogoUrl: restaurant.shopLogoUrl,
-            defaultLang: restaurant.defaultLang,
-            gstExclusive: !restaurant.gstInclusive,
-            gstRateBps: restaurant.gstRateBps,
+    const data = await withPgTenantContext(qr.restaurantId, async (tx) => {
+      const [table, openVisit, settings] = await Promise.all([
+        tx.diningTable.findFirst({
+          where: {
+            restaurantId: qr.restaurantId,
+            id: qr.tableId,
+            isActive: true,
           },
-          table: {
-            id: table.id,
-            tableNumber: table.tableNumber,
-            label: table.label,
+        }),
+        tx.visit.findFirst({
+          where: {
+            restaurantId: qr.restaurantId,
+            tableId: qr.tableId,
+            status: "OPEN",
           },
-          occupied: Boolean(openVisit),
-          recognizedGroup,
-        };
-      })
-    );
+        }),
+        tx.restaurantSetting.findMany({
+          where: { restaurantId: qr.restaurantId },
+        }),
+      ]);
+
+      if (!table) {
+        throw new AppError("NOT_FOUND", "Table not found or inactive.", 404);
+      }
+
+      const kv = new Map(settings.map((s) => [s.key, s.value]));
+
+      let recognizedGroup: {
+        diningGroupId: string;
+        groupNumber: number;
+        joinCode: string;
+        presenceVerified: boolean;
+      } | null = null;
+
+      if (
+        guest &&
+        guest.isActive &&
+        guest.restaurantId === qr.restaurantId &&
+        openVisit
+      ) {
+        const group = await tx.diningGroup.findFirst({
+          where: {
+            restaurantId: qr.restaurantId,
+            id: guest.diningGroupId,
+            visitId: openVisit.id,
+            status: "OPEN",
+          },
+        });
+        if (group) {
+          recognizedGroup = {
+            diningGroupId: group.id,
+            groupNumber: group.groupNumber,
+            joinCode: group.joinCode,
+            presenceVerified: Boolean(guest.presenceVerifiedAt),
+          };
+        }
+      }
+
+      return {
+        restaurant: {
+          id: restaurant.id,
+          nameEn: restaurant.nameEn,
+          nameTa: restaurant.nameTa,
+          shopLogoUrl: (kv.get("restaurant.logo_url") as string | null) ?? null,
+          defaultLang: (kv.get("features.default_customer_lang") === "ta"
+            ? "ta"
+            : "en") as "en" | "ta",
+          gstExclusive: kv.get("billing.gst_mode") !== "INCLUSIVE",
+          gstRateBps: Number(kv.get("billing.gst_rate_bps") ?? 500),
+        },
+        table: {
+          id: table.id,
+          tableNumber: table.tableNumber,
+          label: table.label,
+        },
+        occupied: Boolean(openVisit),
+        recognizedGroup,
+      };
+    });
+
+    return ok(data);
   } catch (err) {
     return fail(err);
   }

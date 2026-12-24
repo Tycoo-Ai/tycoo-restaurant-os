@@ -126,6 +126,26 @@ export async function getGuestSession(): Promise<GuestSessionRecord | null> {
   const raw = jar.get(GUEST_COOKIE)?.value;
   if (!raw) return null;
   const hash = sha256Hex(raw);
+
+  if (process.env.DATABASE_URL) {
+    const pgSession = await getPrisma().guestSession.findUnique({
+      where: { sessionTokenHash: hash },
+    });
+    if (pgSession) {
+      return {
+        id: pgSession.id,
+        restaurantId: pgSession.restaurantId,
+        diningGroupId: pgSession.diningGroupId,
+        sessionTokenHash: pgSession.sessionTokenHash,
+        presenceVerifiedAt: pgSession.presenceVerifiedAt?.toISOString() ?? null,
+        presenceMethod: pgSession.presenceMethod,
+        isActive: pgSession.isActive,
+        lastSeenAt: pgSession.lastSeenAt.toISOString(),
+        createdAt: pgSession.createdAt.toISOString(),
+      };
+    }
+  }
+
   const db = getRawStore();
   const session = db.guestSessions.find((s) => s.sessionTokenHash === hash);
   return session ?? null;
@@ -140,6 +160,26 @@ export async function requireActiveGuestSession(): Promise<GuestSessionRecord> {
       401
     );
   }
+
+  if (process.env.DATABASE_URL) {
+    const group = await getPrisma().diningGroup.findUnique({
+      where: {
+        restaurantId_id: {
+          restaurantId: session.restaurantId,
+          id: session.diningGroupId,
+        },
+      },
+    });
+    if (!session.isActive || !group || group.status !== "OPEN") {
+      throw new AppError(
+        "SESSION_CLOSED",
+        "Your bill is closed. Please scan the table QR code again to start a new order.",
+        409
+      );
+    }
+    return session;
+  }
+
   const db = getRawStore();
   const group = db.diningGroups.find(
     (g) =>

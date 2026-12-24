@@ -1,7 +1,7 @@
 import { AppError, fail, ok } from "@/lib/api";
 import { toggleSoldOutSchema } from "@/lib/contracts";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
 import { requireStaffRoles } from "@/lib/session";
-import { withTenantContext } from "@/lib/store";
 
 export async function PATCH(
   req: Request,
@@ -30,36 +30,46 @@ export async function PATCH(
       throw new AppError("VALIDATION_ERROR", "Invalid sold-out payload.", 400);
     }
 
-    return ok(
-      withTenantContext(restaurantId, (ctx) => {
-        const item = ctx.db.menuItems.find(
-          (m) => m.restaurantId === ctx.restaurantId && m.id === id
-        );
-        if (!item) {
-          throw new AppError("NOT_FOUND", "Menu item not found.", 404);
-        }
-        const prev = item.isSoldOut;
-        item.isSoldOut = parsed.data.isSoldOut;
-        item.version += 1;
+    const result = await withPgTenantContext(restaurantId, async (tx) => {
+      const item = await tx.menuItem.findFirst({ where: { restaurantId, id } });
+      if (!item) {
+        throw new AppError("NOT_FOUND", "Menu item not found.", 404);
+      }
 
-        ctx.emitEvent("menu.sold_out_changed", {
-          menuItemId: item.id,
-          isSoldOut: item.isSoldOut,
-          version: item.version,
-        });
-        ctx.appendAudit({
-          actorUserId: staff.userId,
-          actorRole: staff.role,
-          action: "ITEM_SOLD_OUT_TOGGLED",
-          entityType: "menu_item",
-          entityId: item.id,
-          oldValue: { isSoldOut: prev },
-          newValue: { isSoldOut: item.isSoldOut },
-        });
+      const updated = await tx.menuItem.update({
+        where: { restaurantId_id: { restaurantId, id } },
+        data: { isSoldOut: parsed.data.isSoldOut, version: { increment: 1 } },
+      });
 
-        return item;
-      })
-    );
+      await tx.outboxEvent.create({
+        data: {
+          restaurantId,
+          eventType: "menu.sold_out_changed",
+          payload: {
+            menuItemId: updated.id,
+            isSoldOut: updated.isSoldOut,
+            version: updated.version,
+          },
+        },
+      });
+
+      return { item: updated, prevSoldOut: item.isSoldOut };
+    });
+
+    await getPrisma().auditLog.create({
+      data: {
+        restaurantId,
+        actorUserId: staff.userId,
+        actorRole: staff.role,
+        action: "ITEM_SOLD_OUT_TOGGLED",
+        entityType: "menu_item",
+        entityId: id,
+        oldValue: { isSoldOut: result.prevSoldOut },
+        newValue: { isSoldOut: result.item.isSoldOut },
+      },
+    });
+
+    return ok(result.item);
   } catch (err) {
     return fail(err);
   }

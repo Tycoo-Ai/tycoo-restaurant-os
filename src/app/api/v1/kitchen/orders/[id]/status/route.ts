@@ -1,7 +1,7 @@
 import { AppError, fail, ok } from "@/lib/api";
 import { updateOrderStatusSchema } from "@/lib/contracts";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
 import { requireStaffRoles } from "@/lib/session";
-import { withTenantContext } from "@/lib/store";
 
 export async function PATCH(
   req: Request,
@@ -30,43 +30,55 @@ export async function PATCH(
       throw new AppError("VALIDATION_ERROR", "Invalid status update.", 400);
     }
 
-    return ok(
-      withTenantContext(restaurantId, (ctx) => {
-        const order = ctx.db.orders.find(
-          (o) => o.restaurantId === ctx.restaurantId && o.id === id
-        );
-        if (!order) {
-          throw new AppError("NOT_FOUND", "Order not found.", 404);
-        }
+    const updated = await withPgTenantContext(restaurantId, async (tx) => {
+      const order = await tx.order.findFirst({ where: { restaurantId, id } });
+      if (!order) {
+        throw new AppError("NOT_FOUND", "Order not found.", 404);
+      }
 
-        const prev = order.status;
-        order.status = parsed.data.status;
-        const now = new Date().toISOString();
-        if (parsed.data.status === "PREPARING") order.preparingAt = now;
-        if (parsed.data.status === "READY") order.readyAt = now;
-        if (parsed.data.status === "SERVED") order.servedAt = now;
+      const now = new Date();
+      const next = await tx.order.update({
+        where: { restaurantId_id: { restaurantId, id } },
+        data: {
+          status: parsed.data.status,
+          ...(parsed.data.status === "PREPARING" ? { preparingAt: now } : {}),
+          ...(parsed.data.status === "READY" ? { readyAt: now } : {}),
+          ...(parsed.data.status === "SERVED" ? { servedAt: now } : {}),
+        },
+      });
 
-        ctx.emitEvent("order.updated", {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          status: order.status,
-        });
+      await tx.outboxEvent.create({
+        data: {
+          restaurantId,
+          eventType: "order.updated",
+          payload: { orderId: next.id, status: next.status },
+        },
+      });
 
-        if (parsed.data.status === "CANCELLED") {
-          ctx.appendAudit({
-            actorUserId: staff.userId,
-            actorRole: staff.role,
-            action: "ORDER_CANCELLED",
-            entityType: "order",
-            entityId: order.id,
-            oldValue: { status: prev },
-            newValue: { status: order.status },
-          });
-        }
+      return {
+        id: next.id,
+        orderNumber: next.orderNumber,
+        status: next.status,
+        prevStatus: order.status,
+      };
+    });
 
-        return order;
-      })
-    );
+    if (parsed.data.status === "CANCELLED") {
+      await getPrisma().auditLog.create({
+        data: {
+          restaurantId,
+          actorUserId: staff.userId,
+          actorRole: staff.role,
+          action: "ORDER_CANCELLED",
+          entityType: "order",
+          entityId: id,
+          oldValue: { status: updated.prevStatus },
+          newValue: { status: updated.status },
+        },
+      });
+    }
+
+    return ok(updated);
   } catch (err) {
     return fail(err);
   }

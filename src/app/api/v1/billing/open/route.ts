@@ -1,6 +1,7 @@
 import { AppError, fail, ok } from "@/lib/api";
+import { calculateBillTotals } from "@/lib/money";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
 import { requireStaffRoles } from "@/lib/session";
-import { computeGroupBill, withTenantContext } from "@/lib/store";
 
 export async function GET() {
   try {
@@ -18,62 +19,99 @@ export async function GET() {
       throw new AppError("VALIDATION_ERROR", "Missing restaurant scope.", 400);
     }
 
-    return ok(
-      withTenantContext(restaurantId, (ctx) => {
-        const restaurant = ctx.getRestaurant();
-        const openGroups = ctx.db.diningGroups
-          .filter(
-            (g) => g.restaurantId === ctx.restaurantId && g.status === "OPEN"
-          )
-          .map((g) => {
-            const visit = ctx.db.visits.find((v) => v.id === g.visitId);
-            const table = visit
-              ? ctx.db.tables.find((t) => t.id === visit.tableId)
-              : undefined;
-            const bill = ctx.db.bills.find(
-              (b) =>
-                b.restaurantId === ctx.restaurantId && b.diningGroupId === g.id
-            );
-            const computed = computeGroupBill(ctx, g.id);
-            return {
-              diningGroupId: g.id,
-              groupNumber: g.groupNumber,
-              tableNumber: table?.tableNumber ?? 0,
-              joinCode: g.joinCode,
-              billId: bill?.id ?? "",
-              billStatus: bill?.status ?? "OPEN",
-              orders: computed.orders,
-              subtotalPaise: computed.subtotalPaise,
-              cgstPaise: computed.cgstPaise,
-              sgstPaise: computed.sgstPaise,
-              serviceChargePaise: computed.serviceChargePaise,
-              roundOffPaise: computed.roundOffPaise,
-              grandTotalPaise: computed.grandTotalPaise,
-            };
-          });
+    const restaurant = await getPrisma().restaurant.findUnique({
+      where: { id: restaurantId },
+    });
+    if (!restaurant)
+      throw new AppError("NOT_FOUND", "Restaurant not found.", 404);
 
-        const closedBills = ctx.db.bills
-          .filter(
-            (b) =>
-              b.restaurantId === ctx.restaurantId && b.status === "PAID_CLOSED"
-          )
-          .slice(-10)
-          .reverse();
+    const data = await withPgTenantContext(restaurantId, async (tx) => {
+      const [groups, visits, tables, bills, settings] = await Promise.all([
+        tx.diningGroup.findMany({ where: { restaurantId, status: "OPEN" } }),
+        tx.visit.findMany({ where: { restaurantId } }),
+        tx.diningTable.findMany({ where: { restaurantId } }),
+        tx.bill.findMany({ where: { restaurantId } }),
+        tx.restaurantSetting.findMany({ where: { restaurantId } }),
+      ]);
 
-        return {
-          restaurant: {
-            legalName: restaurant.legalName,
-            address: restaurant.address,
-            gstin: restaurant.gstin,
-            gstRateBps: restaurant.gstRateBps,
-            serviceChargeEnabled: restaurant.serviceChargeEnabled,
-            counterCode: restaurant.counterCode,
+      const kv = new Map(settings.map((s) => [s.key, s.value]));
+      const visitMap = new Map(visits.map((v) => [v.id, v.tableId]));
+      const tableMap = new Map(tables.map((t) => [t.id, t.tableNumber]));
+      const billByGroup = new Map(bills.map((b) => [b.diningGroupId, b]));
+
+      const openGroups = [];
+      for (const g of groups) {
+        const orders = await tx.order.findMany({
+          where: {
+            restaurantId,
+            diningGroupId: g.id,
+            status: { not: "CANCELLED" },
           },
-          openGroups,
-          closedBills,
-        };
-      })
-    );
+        });
+        const subtotalPaise = orders.reduce(
+          (s, o) => s + Number(o.subtotalPaise),
+          0
+        );
+        const taxTotalPaise = orders.reduce(
+          (s, o) => s + Number(o.taxTotalPaise),
+          0
+        );
+        const totals = calculateBillTotals({
+          subtotalPaise,
+          taxTotalPaise,
+          serviceChargeEnabled: Boolean(
+            kv.get("billing.service_charge_enabled") ?? false
+          ),
+          serviceChargeBps: Number(kv.get("billing.service_charge_bps") ?? 0),
+          roundToNearestRupee:
+            kv.get("billing.round_to_nearest_rupee") !== false,
+        });
+        const tableId = visitMap.get(g.visitId);
+        const bill = billByGroup.get(g.id);
+        openGroups.push({
+          diningGroupId: g.id,
+          groupNumber: g.groupNumber,
+          tableNumber: (tableId ? tableMap.get(tableId) : 0) ?? 0,
+          joinCode: g.joinCode,
+          billId: bill?.id ?? "",
+          billStatus: bill?.status ?? "OPEN",
+          ...totals,
+        });
+      }
+
+      const closedBills = bills
+        .filter((b) => b.status === "PAID_CLOSED")
+        .slice(-10)
+        .reverse()
+        .map((b) => ({
+          id: b.id,
+          invoiceNumber: b.invoiceNumber,
+          grandTotalPaise: Number(b.grandTotalPaise),
+          cgstPaise: Number(b.cgstPaise),
+          sgstPaise: Number(b.sgstPaise),
+          roundOffPaise: b.roundOffPaise,
+          closedAt: b.closedAt?.toISOString() ?? null,
+        }));
+
+      return {
+        restaurant: {
+          legalName: String(
+            kv.get("restaurant.legal_name") ?? restaurant.nameEn
+          ),
+          address: String(kv.get("restaurant.address") ?? ""),
+          gstin: String(kv.get("restaurant.gstin") ?? "00AAAAA0000A1Z0"),
+          gstRateBps: Number(kv.get("billing.gst_rate_bps") ?? 500),
+          serviceChargeEnabled: Boolean(
+            kv.get("billing.service_charge_enabled") ?? false
+          ),
+          counterCode: restaurant.dailyCounterCode,
+        },
+        openGroups,
+        closedBills,
+      };
+    });
+
+    return ok(data);
   } catch (err) {
     return fail(err);
   }

@@ -68,6 +68,7 @@ enum WaiterCallType {
   CALL_WAITER
   REQUEST_BILL
   WATER
+  NAPKINS
   OTHER
 }
 
