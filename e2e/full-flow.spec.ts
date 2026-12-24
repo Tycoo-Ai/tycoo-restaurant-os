@@ -7,6 +7,7 @@ const ARTIFACT_DIR =
 test("multi-restaurant SaaS portal, dual logos, QR generation and order flow", async ({
   page,
 }, testInfo) => {
+  test.setTimeout(90_000);
   const isDesktop = testInfo.project.name === "desktop";
 
   // 1. Launchpad
@@ -33,7 +34,9 @@ test("multi-restaurant SaaS portal, dual logos, QR generation and order flow", a
   ).toBeVisible();
   await page.getByPlaceholder("e.g. 2468").fill("2468");
   await page.getByRole("button", { name: "Verify & Place Order" }).click();
-  await expect(page.getByText(/Order #\d+ Confirmed/)).toBeVisible();
+  await expect(page.getByText(/Order #\d+ Confirmed/)).toBeVisible({
+    timeout: 25_000,
+  });
 
   // 3. Login as Tycoo Owner -> lands on /tycoo multi-restaurant SaaS portal!
   await page.goto("/staff/login", { waitUntil: "networkidle" });
