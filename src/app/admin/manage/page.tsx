@@ -252,9 +252,47 @@ export default function AdminManagePage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Add Dish Form */}
               <Card theme="staff" className="space-y-4">
-                <h2 className="text-base font-bold text-[#FACC15]">
-                  Add New Menu Dish
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-[#FACC15]">
+                    Add New Menu Dish
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href="/api/v1/admin/menu/import"
+                      className="px-2.5 py-1 rounded-lg border border-neutral-700 text-[11px] font-semibold text-neutral-300 hover:border-[#FACC15] hover:text-white"
+                    >
+                      CSV Template
+                    </a>
+                    <label className="px-2.5 py-1 rounded-lg bg-neutral-800 text-[11px] font-semibold text-white hover:bg-neutral-700 cursor-pointer">
+                      Import CSV
+                      <input
+                        type="file"
+                        accept=".csv,text/csv"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const csv = await file.text();
+                          const res = await fetch("/api/v1/admin/menu/import", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ csv }),
+                          });
+                          const json = await res.json();
+                          if (res.ok && json.success) {
+                            flash(
+                              `Imported ${json.data.importedCount} dishes from CSV!`
+                            );
+                            void load();
+                          } else {
+                            flash(json.error?.message || "CSV import failed.");
+                          }
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
                 <form onSubmit={addDish} className="space-y-3">
                   <Input
                     theme="staff"
@@ -399,7 +437,34 @@ export default function AdminManagePage() {
                         <p className="font-semibold text-white">{u.name}</p>
                         <p className="text-neutral-400">{u.email}</p>
                       </div>
-                      <StatusBadge theme="staff" label={u.role} />
+                      <div className="flex items-center gap-2">
+                        <StatusBadge
+                          theme="staff"
+                          label={u.isActive ? u.role : "OFFBOARDED"}
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await fetch(
+                              `/api/v1/admin/staff/${u.id}`,
+                              {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ isActive: !u.isActive }),
+                              }
+                            );
+                            if (res.ok) {
+                              flash(
+                                `${u.name} ${!u.isActive ? "reactivated" : "deactivated"}`
+                              );
+                              void load();
+                            }
+                          }}
+                          className="px-2 py-1 rounded border border-neutral-700 text-[11px] font-semibold text-neutral-300 hover:border-[#FACC15] hover:text-white cursor-pointer"
+                        >
+                          {u.isActive ? "Deactivate" : "Activate"}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

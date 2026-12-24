@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import { AppError, fail, ok } from "@/lib/api";
 import { generate4DigitCode, hashPassword } from "@/lib/crypto";
+import { validateLogoDataUrl } from "@/lib/upload";
 import { requireStaffRoles } from "@/lib/session";
 import {
   createNewQrForTable,
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
       address: parsed.data.address.trim(),
       gstin: parsed.data.gstin.trim(),
       fssaiNumber: parsed.data.fssaiNumber.trim(),
-      shopLogoUrl: parsed.data.shopLogoUrl || null,
+      shopLogoUrl: validateLogoDataUrl(parsed.data.shopLogoUrl),
       status: "ACTIVE" as const,
       timezone: "Asia/Kolkata",
       latitude: 13.0418,

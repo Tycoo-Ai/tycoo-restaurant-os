@@ -123,9 +123,17 @@ export default function HomePage() {
             Demo Tenants: Annapoorna Tiffin House (GSTIN: 00AAAAA0000A1Z0) •
             Madurai Banana Leaf
           </span>
-          <span>
-            Counter code default: 2468 • GST 5% exclusive • Service charge OFF
-          </span>
+          <div className="flex items-center gap-4">
+            <span>
+              Counter code default: 2468 • GST 5% exclusive • Service charge OFF
+            </span>
+            <Link
+              href="/legal"
+              className="text-[#FACC15] hover:underline font-semibold"
+            >
+              Privacy &amp; Terms
+            </Link>
+          </div>
         </footer>
       </div>
     </main>

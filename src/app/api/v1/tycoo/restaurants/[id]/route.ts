@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AppError, fail, ok } from "@/lib/api";
 import { requireStaffRoles } from "@/lib/session";
 import { createNewQrForTable, withTenantContext } from "@/lib/store";
+import { validateLogoDataUrl } from "@/lib/upload";
 
 const updateSchema = z.object({
   nameEn: z.string().min(2).max(100).optional(),
@@ -122,7 +123,7 @@ export async function PATCH(
         if (parsed.data.fssaiNumber !== undefined)
           r.fssaiNumber = parsed.data.fssaiNumber;
         if (parsed.data.shopLogoUrl !== undefined)
-          r.shopLogoUrl = parsed.data.shopLogoUrl;
+          r.shopLogoUrl = validateLogoDataUrl(parsed.data.shopLogoUrl);
         if (parsed.data.gstRateBps !== undefined)
           r.gstRateBps = parsed.data.gstRateBps;
         if (parsed.data.status !== undefined) r.status = parsed.data.status;

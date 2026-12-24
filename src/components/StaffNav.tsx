@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/tycoo", label: "All Shops" },
   { href: "/admin", label: "Admin & QR" },
   { href: "/admin/manage", label: "Manage" },
+  { href: "/admin/settings", label: "Settings" },
   { href: "/admin/reports", label: "Reports" },
   { href: "/admin/standee", label: "QR Standees" },
   { href: "/kitchen", label: "Kitchen" },
