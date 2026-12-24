@@ -248,18 +248,21 @@ function ThemeSection({ theme, lang }: { theme: ThemeMode; lang: Lang }) {
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Input
+            id={`${theme}-join-code`}
             theme={theme}
             label={t.inputs.joinLabel}
             placeholder={t.inputs.joinPlaceholder}
             helperText={t.inputs.joinHelper}
           />
           <Input
+            id={`${theme}-counter-code`}
             theme={theme}
             label={t.inputs.counterLabel}
             defaultValue="9999"
             error={t.inputs.counterError}
           />
           <Input
+            id={`${theme}-disabled-field`}
             theme={theme}
             label={t.inputs.disabledLabel}
             defaultValue={t.inputs.disabledValue}

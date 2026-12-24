@@ -380,11 +380,16 @@ export default function AdminManagePage() {
                 <h2 className="text-base font-bold text-[#FACC15]">
                   Staff Logins
                 </h2>
-                <form onSubmit={addStaff} className="space-y-3">
+                <form
+                  onSubmit={addStaff}
+                  autoComplete="off"
+                  className="space-y-3"
+                >
                   <Input
                     theme="staff"
                     label="Staff Name"
                     placeholder="e.g. Arun Waiter"
+                    autoComplete="off"
                     value={staffName}
                     onChange={(e) => setStaffName(e.target.value)}
                     required
@@ -394,6 +399,7 @@ export default function AdminManagePage() {
                     label="Email"
                     type="email"
                     placeholder="arun@annapoorna.local"
+                    autoComplete="new-email"
                     value={staffEmail}
                     onChange={(e) => setStaffEmail(e.target.value)}
                     required
@@ -402,6 +408,7 @@ export default function AdminManagePage() {
                     theme="staff"
                     label="Password (min 6 chars)"
                     type="password"
+                    autoComplete="new-password"
                     value={staffPass}
                     onChange={(e) => setStaffPass(e.target.value)}
                     required

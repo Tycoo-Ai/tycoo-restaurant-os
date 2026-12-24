@@ -1,10 +1,13 @@
 import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import { AppError, fail, ok } from "@/lib/api";
+import { withPgTenantContext } from "@/lib/prisma";
 import { requireStaffRoles } from "@/lib/session";
 import { withTenantContext } from "@/lib/store";
 import type { DietaryType } from "@/components/ui/types";
 import type { MealTag } from "@/lib/types";
+
+const DEFAULT_RESTAURANT_ID = "11111111-1111-4111-8111-111111111111";
 
 const SAMPLE_CSV = [
   "nameEn,nameTa,priceRupees,dietaryType,mealTags,descriptionEn",
@@ -35,8 +38,7 @@ export async function POST(req: Request) {
     const isTycoo =
       staff.role === "TYCOO_OWNER" || staff.role === "TYCOO_SUPPORT";
     const restaurantId =
-      staff.restaurantId ??
-      (isTycoo ? "11111111-1111-4111-8111-111111111111" : null);
+      staff.restaurantId ?? (isTycoo ? DEFAULT_RESTAURANT_ID : null);
     if (!restaurantId) {
       throw new AppError("VALIDATION_ERROR", "Missing restaurant scope.", 400);
     }
@@ -56,6 +58,99 @@ export async function POST(req: Request) {
       );
     }
 
+    const validDiet = new Set<DietaryType>(["VEG", "EGG", "NON_VEG"]);
+    const validMeal = new Set<MealTag>([
+      "BREAKFAST",
+      "LUNCH",
+      "DINNER",
+      "ALL_DAY",
+    ]);
+
+    if (process.env.DATABASE_URL) {
+      return ok(
+        await withPgTenantContext(restaurantId, async (tx) => {
+          const defaultCat = await tx.menuCategory.findFirst({
+            where: { restaurantId, isActive: true },
+            orderBy: { sortOrder: "asc" },
+          });
+          if (!defaultCat) {
+            throw new AppError(
+              "NOT_FOUND",
+              "Create a menu category first.",
+              404
+            );
+          }
+          const existingCount = await tx.menuItem.count({
+            where: { restaurantId },
+          });
+          const imported: string[] = [];
+          const skipped: string[] = [];
+
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i]!.split(",").map((c) => c.trim());
+            const [nameEn, nameTa, priceRupeesRaw, dietRaw, mealRaw, descEn] =
+              cols;
+            const pricePaise = Math.round(Number(priceRupeesRaw) * 100);
+            const dietaryType = (dietRaw?.toUpperCase() ||
+              "VEG") as DietaryType;
+
+            if (
+              !nameEn ||
+              !Number.isInteger(pricePaise) ||
+              pricePaise < 0 ||
+              !validDiet.has(dietaryType)
+            ) {
+              skipped.push(`Row ${i + 1}`);
+              continue;
+            }
+
+            const mealTags = (mealRaw || "ALL_DAY")
+              .split("|")
+              .map((m) => m.trim().toUpperCase() as MealTag)
+              .filter((m) => validMeal.has(m));
+
+            await tx.menuItem.create({
+              data: {
+                restaurantId,
+                categoryId: defaultCat.id,
+                nameEn,
+                nameTa: nameTa || nameEn,
+                descriptionEn: descEn || "",
+                descriptionTa: "",
+                dietaryType,
+                dietaryTags: [],
+                mealTags: mealTags.length > 0 ? mealTags : ["ALL_DAY"],
+                pricePaise,
+                isSoldOut: false,
+                version: 1,
+                isActive: true,
+                sortOrder: existingCount + imported.length + 1,
+              },
+            });
+            imported.push(nameEn);
+          }
+
+          await tx.auditLog.create({
+            data: {
+              restaurantId,
+              actorUserId: staff.userId,
+              actorRole: staff.role,
+              action: "MENU_CSV_IMPORTED",
+              entityType: "menu_item",
+              entityId: restaurantId,
+              newValue: {
+                importedCount: imported.length,
+                skippedCount: skipped.length,
+              },
+            },
+          });
+
+          return { importedCount: imported.length, imported, skipped };
+        }),
+        201
+      );
+    }
+
     return ok(
       withTenantContext(restaurantId, (ctx) => {
         const defaultCat = ctx.db.categories.find(
@@ -67,13 +162,6 @@ export async function POST(req: Request) {
 
         const imported: string[] = [];
         const skipped: string[] = [];
-        const validDiet = new Set<DietaryType>(["VEG", "EGG", "NON_VEG"]);
-        const validMeal = new Set<MealTag>([
-          "BREAKFAST",
-          "LUNCH",
-          "DINNER",
-          "ALL_DAY",
-        ]);
 
         for (let i = 1; i < lines.length; i++) {
           const cols = lines[i]!.split(",").map((c) => c.trim());

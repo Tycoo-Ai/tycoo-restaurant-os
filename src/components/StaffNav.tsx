@@ -5,28 +5,33 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 const LINKS = [
-  { href: "/tycoo", label: "All Shops" },
-  { href: "/admin", label: "Admin & QR" },
-  { href: "/admin/manage", label: "Manage" },
-  { href: "/admin/settings", label: "Settings" },
-  { href: "/admin/reports", label: "Reports" },
-  { href: "/admin/standee", label: "QR Standees" },
-  { href: "/kitchen", label: "Kitchen" },
-  { href: "/waiter", label: "Waiter" },
-  { href: "/cashier", label: "Cashier" },
+  { href: "/tycoo", label: "All Shops", tycooOnly: true },
+  { href: "/admin", label: "Admin & QR", tycooOnly: false },
+  { href: "/admin/manage", label: "Manage", tycooOnly: false },
+  { href: "/admin/settings", label: "Settings", tycooOnly: false },
+  { href: "/admin/reports", label: "Reports", tycooOnly: false },
+  { href: "/admin/standee", label: "QR Standees", tycooOnly: false },
+  { href: "/kitchen", label: "Kitchen", tycooOnly: false },
+  { href: "/waiter", label: "Waiter", tycooOnly: false },
+  { href: "/cashier", label: "Cashier", tycooOnly: false },
 ];
 
 export function StaffNav({ title }: { title: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const [shopName, setShopName] = useState<string>("");
+  const [isTycoo, setIsTycoo] = useState(false);
 
   useEffect(() => {
     fetch("/api/v1/auth/me")
       .then((r) => r.json())
       .then((json) => {
-        if (json?.success && json.data?.restaurant?.nameEn) {
-          setShopName(json.data.restaurant.nameEn);
+        if (json?.success) {
+          if (json.data?.restaurant?.nameEn) {
+            setShopName(json.data.restaurant.nameEn);
+          }
+          const role = json.data?.user?.role;
+          setIsTycoo(role === "TYCOO_OWNER" || role === "TYCOO_SUPPORT");
         }
       })
       .catch(() => {
@@ -69,7 +74,7 @@ export function StaffNav({ title }: { title: string }) {
         </div>
 
         <nav className="flex flex-wrap items-center gap-1.5">
-          {LINKS.map((l) => {
+          {LINKS.filter((l) => !l.tycooOnly || isTycoo).map((l) => {
             const active = pathname === l.href;
             return (
               <Link

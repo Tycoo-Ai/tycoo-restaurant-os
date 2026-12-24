@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
   BottomSheet,
@@ -129,6 +129,7 @@ export default function CustomerTablePage() {
   const [dietFilter, setDietFilter] = useState<DietFilter>("ALL");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartSummary | null>(null);
+  const cartSeqRef = useRef(0);
   const [groupOrders, setGroupOrders] = useState<GroupOrder[]>([]);
 
   // Entry join flow
@@ -193,6 +194,7 @@ export default function CustomerTablePage() {
   }, [token]);
 
   const fetchCartAndOrders = useCallback(async () => {
+    const cartSeq = cartSeqRef.current;
     const [cRes, oRes] = await Promise.all([
       fetch("/api/v1/public/cart"),
       fetch("/api/v1/public/orders"),
@@ -207,7 +209,9 @@ export default function CustomerTablePage() {
       return;
     }
     const cJson = await cRes.json();
-    if (cRes.ok && cJson.success) setCart(cJson.data);
+    if (cRes.ok && cJson.success && cartSeq === cartSeqRef.current) {
+      setCart(cJson.data);
+    }
     const oJson = await oRes.json();
     if (oRes.ok && oJson.success) {
       setGroupOrders(oJson.data.orders);
@@ -339,6 +343,8 @@ export default function CustomerTablePage() {
     quantity: number,
     notes = ""
   ) {
+    cartSeqRef.current += 1;
+    const mySeq = cartSeqRef.current;
     const res = await fetch("/api/v1/public/cart/items", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -354,7 +360,9 @@ export default function CustomerTablePage() {
       void fetchMenu();
       return;
     }
-    setCart(json.data);
+    if (mySeq === cartSeqRef.current) {
+      setCart(json.data);
+    }
   }
 
   async function submitOrder() {
@@ -382,6 +390,7 @@ export default function CustomerTablePage() {
       }
       setCartOpen(false);
       setPresenceOpen(false);
+      cartSeqRef.current += 1;
       await fetchCartAndOrders();
       setOrdersOpen(true);
       showToast(

@@ -19,53 +19,52 @@ export async function POST(req: Request) {
 
     const email = parsed.data.email.toLowerCase();
 
-    // Use live Supabase PostgreSQL when DATABASE_URL is configured
+    // Use live Supabase PostgreSQL when DATABASE_URL is configured (no silent in-memory fallback)
     if (process.env.DATABASE_URL) {
       const prisma = getPrisma();
       const pgUser = await prisma.user.findUnique({ where: { email } });
-      if (pgUser) {
-        if (
-          !pgUser.isActive ||
-          !verifyPassword(parsed.data.password, pgUser.passwordHash)
-        ) {
-          throw new AppError("UNAUTHORIZED", "Invalid email or password.", 401);
-        }
-        if (pgUser.restaurantId) {
-          const rest = await prisma.restaurant.findUnique({
-            where: { id: pgUser.restaurantId },
-          });
-          if (rest?.status === "SUSPENDED") {
-            throw new AppError(
-              "RESTAURANT_SUSPENDED",
-              "This restaurant account is currently suspended.",
-              403
-            );
-          }
-        }
-        await prisma.user.update({
-          where: { id: pgUser.id },
-          data: { lastLoginAt: new Date() },
-        });
-        await setStaffCookie({
-          id: pgUser.id,
-          restaurantId: pgUser.restaurantId,
-          email: pgUser.email,
-          name: pgUser.name,
-          role: pgUser.role,
-          passwordHash: pgUser.passwordHash,
-          isActive: pgUser.isActive,
-        });
-        return ok({
-          source: "supabase-postgres",
-          user: {
-            id: pgUser.id,
-            name: pgUser.name,
-            email: pgUser.email,
-            role: pgUser.role,
-            restaurantId: pgUser.restaurantId,
-          },
-        });
+      if (
+        !pgUser ||
+        !pgUser.isActive ||
+        !verifyPassword(parsed.data.password, pgUser.passwordHash)
+      ) {
+        throw new AppError("UNAUTHORIZED", "Invalid email or password.", 401);
       }
+      if (pgUser.restaurantId) {
+        const rest = await prisma.restaurant.findUnique({
+          where: { id: pgUser.restaurantId },
+        });
+        if (rest?.status === "SUSPENDED") {
+          throw new AppError(
+            "RESTAURANT_SUSPENDED",
+            "This restaurant account is currently suspended.",
+            403
+          );
+        }
+      }
+      await prisma.user.update({
+        where: { id: pgUser.id },
+        data: { lastLoginAt: new Date() },
+      });
+      await setStaffCookie({
+        id: pgUser.id,
+        restaurantId: pgUser.restaurantId,
+        email: pgUser.email,
+        name: pgUser.name,
+        role: pgUser.role,
+        passwordHash: pgUser.passwordHash,
+        isActive: pgUser.isActive,
+      });
+      return ok({
+        source: "supabase-postgres",
+        user: {
+          id: pgUser.id,
+          name: pgUser.name,
+          email: pgUser.email,
+          role: pgUser.role,
+          restaurantId: pgUser.restaurantId,
+        },
+      });
     }
 
     // Fallback to local demo store accounts (kitchen/cashier/waiter quick-demo logins)
