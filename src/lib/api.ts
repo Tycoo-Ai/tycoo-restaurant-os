@@ -64,8 +64,13 @@ export function fail(err: unknown) {
       { status: err.status }
     );
   }
-  const message =
-    err instanceof Error ? err.message : "Unexpected server error";
+  console.error(`[API ${requestId}]`, err);
+  const isProd = process.env.NODE_ENV === "production";
+  const message = isProd
+    ? "A server error occurred. Please check configuration and try again."
+    : err instanceof Error
+      ? err.message
+      : "Unexpected server error";
   return NextResponse.json(
     {
       success: false,

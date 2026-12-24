@@ -60,6 +60,7 @@ export default function TycooCentralPortalPage() {
   const [shops, setShops] = useState<ShopBlock[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -81,13 +82,17 @@ export default function TycooCentralPortalPage() {
       const res = await fetch("/api/v1/tycoo/restaurants");
       const json = await res.json();
       if (!res.ok || !json.success) {
+        setErrorStatus(res.status);
         setError(
           json.error?.message ||
-            "Please sign in as Tycoo Owner to open the central portal."
+            (res.status === 401 || res.status === 403
+              ? "Please sign in as Tycoo Owner to open the central portal."
+              : "Could not load restaurants right now. Please retry.")
         );
         return;
       }
       setError(null);
+      setErrorStatus(null);
       setShops(json.data.restaurants);
     } finally {
       setLoading(false);
@@ -208,15 +213,25 @@ export default function TycooCentralPortalPage() {
           <div className="max-w-md space-y-3">
             <ErrorState
               theme="staff"
-              title="Tycoo Owner Login Required"
+              title={
+                errorStatus === 401 || errorStatus === 403
+                  ? "Tycoo Owner Login Required"
+                  : "Unable to Load Restaurants"
+              }
               message={error}
             />
-            <Link
-              href="/staff/login"
-              className="inline-flex h-10 px-4 items-center rounded-xl bg-[#FACC15] text-[#000000] text-sm font-semibold"
-            >
-              Sign In as Tycoo Owner
-            </Link>
+            {errorStatus === 401 || errorStatus === 403 ? (
+              <Link
+                href="/staff/login"
+                className="inline-flex h-10 px-4 items-center rounded-xl bg-[#FACC15] text-[#000000] text-sm font-semibold"
+              >
+                Sign In as Tycoo Owner
+              </Link>
+            ) : (
+              <Button theme="staff" size="sm" onClick={() => void load()}>
+                Retry
+              </Button>
+            )}
           </div>
         ) : (
           <>
