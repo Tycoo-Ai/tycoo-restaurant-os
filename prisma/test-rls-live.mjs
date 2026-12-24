@@ -33,13 +33,19 @@ async function main() {
   });
 
   if (tenantATables.length !== 6) {
-    throw new Error(`Expected 6 tables for Tenant A, got ${tenantATables.length}`);
+    throw new Error(
+      `Expected 6 tables for Tenant A, got ${tenantATables.length}`
+    );
   }
   if (tenantBTables.length !== 4) {
-    throw new Error(`Expected 4 tables for Tenant B, got ${tenantBTables.length}`);
+    throw new Error(
+      `Expected 4 tables for Tenant B, got ${tenantBTables.length}`
+    );
   }
   if (unsetTables.length !== 0) {
-    throw new Error(`FAIL-OPEN! Unset tenant context returned ${unsetTables.length} rows`);
+    throw new Error(
+      `FAIL-OPEN! Unset tenant context returned ${unsetTables.length} rows`
+    );
   }
 
   // 3. Test cross-tenant FK rejection
@@ -73,14 +79,20 @@ async function main() {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe("SET LOCAL ROLE tycoo_app");
       await tx.$executeRaw`SELECT set_config('app.current_restaurant_id', ${TENANT_A}, true)`;
-      await tx.visit.create({ data: { restaurantId: TENANT_A, tableId: t1.id, status: "OPEN" } });
-      await tx.visit.create({ data: { restaurantId: TENANT_A, tableId: t1.id, status: "OPEN" } });
+      await tx.visit.create({
+        data: { restaurantId: TENANT_A, tableId: t1.id, status: "OPEN" },
+      });
+      await tx.visit.create({
+        data: { restaurantId: TENANT_A, tableId: t1.id, status: "OPEN" },
+      });
     });
   } catch {
     duplicateVisitBlocked = true;
   }
   if (!duplicateVisitBlocked) {
-    throw new Error("Partial unique index visits_one_open_per_table did NOT block duplicate OPEN visit!");
+    throw new Error(
+      "Partial unique index visits_one_open_per_table did NOT block duplicate OPEN visit!"
+    );
   }
 
   console.log("LIVE_RLS_TESTS_PASSED:", {

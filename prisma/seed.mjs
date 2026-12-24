@@ -90,32 +90,40 @@ async function main() {
     [DEMO_RESTAURANT_ID, 6, "annapoorna"],
     [SECOND_RESTAURANT_ID, 4, "madurai"],
   ]) {
-    await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.current_restaurant_id', ${restId}, true)`;
-      for (let i = 1; i <= count; i++) {
-        const table = await tx.diningTable.upsert({
-          where: { restaurantId_tableNumber: { restaurantId: restId, tableNumber: i } },
-          update: {},
-          create: {
-            restaurantId: restId,
-            tableNumber: i,
-            label: `Table ${i}`,
-            capacity: i <= 2 ? 2 : 4,
-          },
-        });
-        await tx.qrCode.upsert({
-          where: { token: `${prefix}-t${i}-demo` },
-          update: {},
-          create: {
-            restaurantId: restId,
-            tableId: table.id,
-            token: `${prefix}-t${i}-demo`,
-            status: "ACTIVE",
-            createdBy: OWNER_USER_ID,
-          },
-        });
-      }
-    }, { timeout: 30000 });
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_restaurant_id', ${restId}, true)`;
+        for (let i = 1; i <= count; i++) {
+          const table = await tx.diningTable.upsert({
+            where: {
+              restaurantId_tableNumber: {
+                restaurantId: restId,
+                tableNumber: i,
+              },
+            },
+            update: {},
+            create: {
+              restaurantId: restId,
+              tableNumber: i,
+              label: `Table ${i}`,
+              capacity: i <= 2 ? 2 : 4,
+            },
+          });
+          await tx.qrCode.upsert({
+            where: { token: `${prefix}-t${i}-demo` },
+            update: {},
+            create: {
+              restaurantId: restId,
+              tableId: table.id,
+              token: `${prefix}-t${i}-demo`,
+              status: "ACTIVE",
+              createdBy: OWNER_USER_ID,
+            },
+          });
+        }
+      },
+      { timeout: 30000 }
+    );
   }
 
   // 4. Seed starter menu categories & dishes for both tenants
@@ -201,7 +209,9 @@ async function main() {
     });
   });
 
-  console.log("SEED_COMPLETE: 2 restaurants, 3 users, 10 tables & permanent QRs, starter menus.");
+  console.log(
+    "SEED_COMPLETE: 2 restaurants, 3 users, 10 tables & permanent QRs, starter menus."
+  );
 }
 
 main()

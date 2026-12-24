@@ -23,7 +23,11 @@ export async function withPgTenantContext<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> {
   if (!restaurantId || typeof restaurantId !== "string") {
-    throw new AppError("TENANT_ISOLATION_VIOLATION", "Missing tenant restaurantId context", 403);
+    throw new AppError(
+      "TENANT_ISOLATION_VIOLATION",
+      "Missing tenant restaurantId context",
+      403
+    );
   }
   const prisma = getPrisma();
   return prisma.$transaction(

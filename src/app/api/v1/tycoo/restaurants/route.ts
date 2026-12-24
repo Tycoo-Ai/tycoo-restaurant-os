@@ -1,14 +1,14 @@
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { AppError, fail, ok } from "@/lib/api";
-import { generate4DigitCode, hashPassword } from "@/lib/crypto";
-import { validateLogoDataUrl } from "@/lib/upload";
-import { requireStaffRoles } from "@/lib/session";
 import {
-  createNewQrForTable,
-  getRawStore,
-  withTenantContext,
-} from "@/lib/store";
+  generate4DigitCode,
+  generateOpaqueToken,
+  hashPassword,
+} from "@/lib/crypto";
+import { getPrisma, withPgTenantContext } from "@/lib/prisma";
+import { requireStaffRoles } from "@/lib/session";
+import { validateLogoDataUrl } from "@/lib/upload";
 
 const createRestaurantSchema = z.object({
   nameEn: z.string().min(2).max(100),
@@ -17,7 +17,7 @@ const createRestaurantSchema = z.object({
   address: z.string().max(240).optional().default(""),
   gstin: z.string().max(20).optional().default("00CCCCC0000C1Z0"),
   fssaiNumber: z.string().max(20).optional().default("00000000000000"),
-  shopLogoUrl: z.string().max(500_000).nullable().optional().default(null),
+  shopLogoUrl: z.string().max(700_000).nullable().optional().default(null),
   tableCount: z.number().int().min(1).max(100).default(4),
   gstRateBps: z.number().int().min(0).max(2800).default(500),
   adminName: z.string().min(2).max(80),
@@ -37,46 +37,84 @@ function toSlug(name: string): string {
 export async function GET() {
   try {
     await requireStaffRoles(["TYCOO_OWNER", "TYCOO_SUPPORT"]);
-    const db = getRawStore();
+    const prisma = getPrisma();
 
-    const restaurants = db.restaurants.map((r) => {
-      const admin = db.users.find(
-        (u) => u.restaurantId === r.id && u.role === "RESTAURANT_ADMIN"
-      );
-      const closedBills = db.bills.filter(
-        (b) => b.restaurantId === r.id && b.status === "PAID_CLOSED"
-      );
-      return {
-        id: r.id,
-        slug: r.slug,
-        nameEn: r.nameEn,
-        nameTa: r.nameTa,
-        legalName: r.legalName,
-        address: r.address,
-        gstin: r.gstin,
-        fssaiNumber: r.fssaiNumber,
-        shopLogoUrl: r.shopLogoUrl,
-        status: r.status,
-        gstRateBps: r.gstRateBps,
-        serviceChargeEnabled: r.serviceChargeEnabled,
-        counterCode: r.counterCode,
-        adminEmail: admin?.email ?? null,
-        adminName: admin?.name ?? null,
-        tableCount: db.tables.filter(
-          (t) => t.restaurantId === r.id && t.isActive
-        ).length,
-        openVisitCount: db.visits.filter(
-          (v) => v.restaurantId === r.id && v.status === "OPEN"
-        ).length,
-        orderCount: db.orders.filter((o) => o.restaurantId === r.id).length,
-        revenuePaise: closedBills.reduce((s, b) => s + b.grandTotalPaise, 0),
-        staffCount: db.users.filter(
-          (u) => u.restaurantId === r.id && u.isActive
-        ).length,
-      };
+    const rows = await prisma.restaurant.findMany({
+      orderBy: { createdAt: "asc" },
     });
 
-    return ok({ restaurants });
+    const restaurants = await Promise.all(
+      rows.map(async (r) => {
+        const [admin, staffCount, stats] = await Promise.all([
+          prisma.user.findFirst({
+            where: { restaurantId: r.id, role: "RESTAURANT_ADMIN" },
+          }),
+          prisma.user.count({
+            where: { restaurantId: r.id, isActive: true },
+          }),
+          withPgTenantContext(r.id, async (tx) => {
+            const [
+              tableCount,
+              openVisitCount,
+              orderCount,
+              closedBills,
+              settings,
+            ] = await Promise.all([
+              tx.diningTable.count({
+                where: { restaurantId: r.id, isActive: true },
+              }),
+              tx.visit.count({ where: { restaurantId: r.id, status: "OPEN" } }),
+              tx.order.count({ where: { restaurantId: r.id } }),
+              tx.bill.findMany({
+                where: { restaurantId: r.id, status: "PAID_CLOSED" },
+                select: { grandTotalPaise: true },
+              }),
+              tx.restaurantSetting.findMany({ where: { restaurantId: r.id } }),
+            ]);
+            const revenuePaise = closedBills.reduce(
+              (s, b) => s + Number(b.grandTotalPaise),
+              0
+            );
+            const kv = new Map(settings.map((s) => [s.key, s.value]));
+            return {
+              tableCount,
+              openVisitCount,
+              orderCount,
+              revenuePaise,
+              gstin: String(kv.get("restaurant.gstin") ?? "00AAAAA0000A1Z0"),
+              shopLogoUrl:
+                (kv.get("restaurant.logo_url") as string | null) ?? null,
+              gstRateBps: Number(kv.get("billing.gst_rate_bps") ?? 500),
+            };
+          }),
+        ]);
+
+        return {
+          id: r.id,
+          slug: r.slug,
+          nameEn: r.nameEn,
+          nameTa: r.nameTa,
+          legalName: r.nameEn,
+          address: "",
+          gstin: stats.gstin,
+          fssaiNumber: "00000000000000",
+          shopLogoUrl: stats.shopLogoUrl,
+          status: r.status,
+          gstRateBps: stats.gstRateBps,
+          serviceChargeEnabled: false,
+          counterCode: r.dailyCounterCode,
+          adminEmail: admin?.email ?? null,
+          adminName: admin?.name ?? null,
+          tableCount: stats.tableCount,
+          openVisitCount: stats.openVisitCount,
+          orderCount: stats.orderCount,
+          revenuePaise: stats.revenuePaise,
+          staffCount,
+        };
+      })
+    );
+
+    return ok({ source: "supabase-postgres", restaurants });
   } catch (err) {
     return fail(err);
   }
@@ -96,12 +134,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = getRawStore();
-    if (
-      db.users.some(
-        (u) => u.email.toLowerCase() === parsed.data.adminEmail.toLowerCase()
-      )
-    ) {
+    const validLogo = validateLogoDataUrl(parsed.data.shopLogoUrl);
+    const prisma = getPrisma();
+    const existingAdmin = await prisma.user.findUnique({
+      where: { email: parsed.data.adminEmail.toLowerCase() },
+    });
+    if (existingAdmin) {
       throw new AppError(
         "VALIDATION_ERROR",
         "That admin email is already registered.",
@@ -111,94 +149,112 @@ export async function POST(req: Request) {
 
     const id = randomUUID();
     const baseSlug = toSlug(parsed.data.nameEn);
-    const slug = db.restaurants.some((r) => r.slug === baseSlug)
+    const slugExists = await prisma.restaurant.findUnique({
+      where: { slug: baseSlug },
+    });
+    const slug = slugExists
       ? `${baseSlug}-${Math.floor(Math.random() * 900 + 100)}`
       : baseSlug;
-    const now = new Date().toISOString();
 
-    const record = {
-      id,
-      slug,
-      nameEn: parsed.data.nameEn.trim(),
-      nameTa: parsed.data.nameTa.trim() || parsed.data.nameEn.trim(),
-      legalName: parsed.data.legalName.trim() || parsed.data.nameEn.trim(),
-      address: parsed.data.address.trim(),
-      gstin: parsed.data.gstin.trim(),
-      fssaiNumber: parsed.data.fssaiNumber.trim(),
-      shopLogoUrl: validateLogoDataUrl(parsed.data.shopLogoUrl),
-      status: "ACTIVE" as const,
-      timezone: "Asia/Kolkata",
-      latitude: 13.0418,
-      longitude: 80.2341,
-      geofenceRadiusMeters: 200,
-      gstRateBps: parsed.data.gstRateBps,
-      gstInclusive: false,
-      roundToNearestRupee: true,
-      serviceChargeEnabled: false,
-      serviceChargeBps: 0,
-      defaultLang: "en" as const,
-      counterCode: generate4DigitCode(),
-      counterCodeRolloverTime: "04:00",
-      counterCodeRotatedAt: now,
-      invoicePrefix: slug.slice(0, 3).toUpperCase(),
-      invoiceSeq: 1,
-      orderSeq: 1,
-    };
+    const restaurant = await prisma.restaurant.create({
+      data: {
+        id,
+        slug,
+        nameEn: parsed.data.nameEn.trim(),
+        nameTa: parsed.data.nameTa.trim() || parsed.data.nameEn.trim(),
+        status: "ACTIVE",
+        timezone: "Asia/Kolkata",
+        dailyCounterCode: generate4DigitCode(),
+        dailyCounterCodeDate: new Date(),
+      },
+    });
 
-    db.restaurants.push(record);
-
-    // Create initial Shop Admin login
-    const adminUser = {
-      id: randomUUID(),
-      restaurantId: id,
-      email: parsed.data.adminEmail.toLowerCase(),
-      name: parsed.data.adminName.trim(),
-      role: "RESTAURANT_ADMIN" as const,
-      passwordHash: hashPassword(parsed.data.adminPassword),
-      isActive: true,
-    };
-    db.users.push(adminUser);
-
-    // Inside tenant context: create tables + unique QRs + starter category + audit log
-    withTenantContext(id, (ctx) => {
-      for (let i = 1; i <= parsed.data.tableCount; i++) {
-        const tableId = randomUUID();
-        ctx.db.tables.push({
-          id: tableId,
-          restaurantId: id,
-          tableNumber: i,
-          label: `Table ${i}`,
-          capacity: 4,
-          isActive: true,
-        });
-        createNewQrForTable(ctx, tableId, actor.userId, actor.role);
-      }
-
-      ctx.db.categories.push({
+    const adminUser = await prisma.user.create({
+      data: {
         id: randomUUID(),
         restaurantId: id,
-        nameEn: "Menu Specials",
-        nameTa: "சிறப்பு உணவுகள்",
-        sortOrder: 1,
+        email: parsed.data.adminEmail.toLowerCase(),
+        name: parsed.data.adminName.trim(),
+        role: "RESTAURANT_ADMIN",
+        passwordHash: hashPassword(parsed.data.adminPassword),
         isActive: true,
-      });
+      },
+    });
 
-      ctx.appendAudit({
+    // Inside tenant-scoped transaction: save settings, tables, permanent shop-locked QRs, starter category
+    await withPgTenantContext(id, async (tx) => {
+      const settingsEntries: Array<{ key: string; value: string | number }> = [
+        { key: "restaurant.gstin", value: parsed.data.gstin.trim() },
+        {
+          key: "restaurant.legal_name",
+          value: parsed.data.legalName.trim() || restaurant.nameEn,
+        },
+        { key: "restaurant.address", value: parsed.data.address.trim() },
+        { key: "restaurant.fssai", value: parsed.data.fssaiNumber.trim() },
+        { key: "billing.gst_rate_bps", value: parsed.data.gstRateBps },
+      ];
+      if (validLogo) {
+        settingsEntries.push({ key: "restaurant.logo_url", value: validLogo });
+      }
+      for (const s of settingsEntries) {
+        await tx.restaurantSetting.create({
+          data: {
+            restaurantId: id,
+            key: s.key,
+            value: s.value,
+            updatedBy: actor.userId,
+          },
+        });
+      }
+
+      for (let i = 1; i <= parsed.data.tableCount; i++) {
+        const tbl = await tx.diningTable.create({
+          data: {
+            restaurantId: id,
+            tableNumber: i,
+            label: `Table ${i}`,
+            capacity: 4,
+            isActive: true,
+          },
+        });
+        await tx.qrCode.create({
+          data: {
+            restaurantId: id,
+            tableId: tbl.id,
+            token: generateOpaqueToken(16),
+            status: "ACTIVE",
+            createdBy: actor.userId,
+          },
+        });
+      }
+
+      await tx.menuCategory.create({
+        data: {
+          restaurantId: id,
+          nameEn: "Menu Specials",
+          nameTa: "சிறப்பு உணவுகள்",
+          sortOrder: 1,
+        },
+      });
+    });
+
+    await prisma.auditLog.create({
+      data: {
+        restaurantId: id,
         actorUserId: actor.userId,
         actorRole: actor.role,
         action: "RESTAURANT_CREATED",
         entityType: "restaurant",
         entityId: id,
-        oldValue: null,
         newValue: {
-          nameEn: record.nameEn,
+          nameEn: restaurant.nameEn,
           tableCount: parsed.data.tableCount,
           adminEmail: adminUser.email,
         },
-      });
+      },
     });
 
-    return ok({ restaurant: record, adminEmail: adminUser.email }, 201);
+    return ok({ restaurant, adminEmail: adminUser.email }, 201);
   } catch (err) {
     return fail(err);
   }

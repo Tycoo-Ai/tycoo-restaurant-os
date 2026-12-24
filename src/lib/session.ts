@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { AppError } from "./api";
 import { sha256Hex, signPayload, verifySignedPayload } from "./crypto";
+import { getPrisma } from "./prisma";
 import { getRawStore } from "./store";
 import type { GuestSessionRecord, UserRecord, UserRole } from "./types";
 
@@ -53,6 +54,23 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     const parsed = JSON.parse(
       Buffer.from(verified, "base64url").toString("utf8")
     ) as StaffSession;
+
+    if (process.env.DATABASE_URL) {
+      const pgUser = await getPrisma().user.findUnique({
+        where: { id: parsed.userId },
+      });
+      if (pgUser) {
+        if (!pgUser.isActive) return null;
+        return {
+          userId: pgUser.id,
+          restaurantId: pgUser.restaurantId,
+          role: pgUser.role,
+          name: pgUser.name,
+          email: pgUser.email,
+        };
+      }
+    }
+
     const db = getRawStore();
     const user = db.users.find((u) => u.id === parsed.userId && u.isActive);
     if (!user) return null;

@@ -12,8 +12,17 @@ try {
     "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('visits_one_open_per_table','qr_codes_one_active_per_table','bills_unique_invoice_number') ORDER BY indexname"
   );
   console.log("TABLES:", rls.length);
-  console.log("RLS_FORCED_COUNT:", rls.filter((r) => r.rls_enabled && r.rls_forced).length);
-  console.log("RLS_FORCED_TABLES:", rls.filter((r) => r.rls_forced).map((r) => r.tablename).join(", "));
+  console.log(
+    "RLS_FORCED_COUNT:",
+    rls.filter((r) => r.rls_enabled && r.rls_forced).length
+  );
+  console.log(
+    "RLS_FORCED_TABLES:",
+    rls
+      .filter((r) => r.rls_forced)
+      .map((r) => r.tablename)
+      .join(", ")
+  );
   console.log("TYCOO_APP_ROLE:", JSON.stringify(role));
   console.log("PARTIAL_INDEXES:", idx.map((i) => i.indexname).join(", "));
 } finally {
